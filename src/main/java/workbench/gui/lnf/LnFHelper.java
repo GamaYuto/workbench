@@ -1,0 +1,507 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.gui.lnf;
+
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Toolkit;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.util.Set;
+
+import javax.swing.LookAndFeel;
+import javax.swing.UIDefaults;
+import javax.swing.UIManager;
+import javax.swing.border.Border;
+import javax.swing.border.CompoundBorder;
+import javax.swing.border.EmptyBorder;
+import javax.swing.border.LineBorder;
+import javax.swing.text.StyleContext;
+
+import workbench.log.CallerInfo;
+import workbench.log.LogMgr;
+import workbench.resource.GuiSettings;
+import workbench.resource.Settings;
+
+import workbench.gui.renderer.ColorUtils;
+
+import workbench.util.ClasspathUtil;
+import workbench.util.CollectionUtil;
+import workbench.util.PlatformHelper;
+import workbench.util.StringUtil;
+
+/**
+ * Initialize some GUI elements during startup.
+ *
+ */
+public class LnFHelper
+{
+  public static final String MENU_FONT_KEY = "MenuItem.font";
+  public static final String LABEL_FONT_KEY = "Label.font";
+
+  private final LnFManager lnfManager = new LnFManager();
+
+  // Font properties that are automatically scaled by Java
+  private final Set<String> noScale = CollectionUtil.treeSet(
+    "Menu.font",
+    "MenuBar.font",
+    MENU_FONT_KEY,
+    "PopupMenu.font",
+    "CheckBoxMenuItem.font");
+
+  private final Set<String> fontProperties = CollectionUtil.treeSet(
+    "Button.font",
+    "CheckBox.font",
+    "CheckBoxMenuItem.font",
+    "ColorChooser.font",
+    "ComboBox.font",
+    "EditorPane.font",
+    "FileChooser.font",
+    LABEL_FONT_KEY,
+    "List.font",
+    "Menu.font",
+    "MenuBar.font",
+    MENU_FONT_KEY,
+    "OptionPane.font",
+    "Panel.font",
+    "PasswordField.font",
+    "PopupMenu.font",
+    "ProgressBar.font",
+    "RadioButton.font",
+    "RadioButtonMenuItem.font",
+    "ScrollPane.font",
+    "Slider.font",
+    "Spinner.font",
+    "TabbedPane.font",
+    "TextArea.font",
+    "TextField.font",
+    "TextPane.font",
+    "TitledBorder.font",
+    "ToggleButton.font",
+    "ToolBar.font",
+    "ToolTip.font",
+    "Table.font",
+    "TableHeader.font",
+    "Tree.font",
+    "ViewPort.font");
+
+  private static boolean isWebLaf;
+  private static boolean isFlatLaf;
+  private static boolean isJGoodies;
+  private static boolean isWindowsLnF;
+  private static boolean isMetalLNF;
+  private final FontScaler scaler = new FontScaler();
+
+  public static boolean isJGoodies()
+  {
+    return isJGoodies;
+  }
+
+  public static boolean isWebLaf()
+  {
+    return isWebLaf;
+  }
+
+  public static boolean isFlatLaf()
+  {
+    return isFlatLaf;
+  }
+
+  public static boolean isWindowsLookAndFeel()
+  {
+    return isWindowsLnF;
+  }
+
+  public static int getMenuFontHeight()
+  {
+    return getFontHeight(MENU_FONT_KEY);
+  }
+
+  public static int getLabelFontHeight()
+  {
+    return getFontHeight(LABEL_FONT_KEY);
+  }
+
+  private static int getFontHeight(String key)
+  {
+    int defaultSize = Settings.getInstance().getDefaultFontSize();
+    double factor = Toolkit.getDefaultToolkit().getScreenResolution() / 72.0;
+    UIDefaults def = UIManager.getDefaults();
+    int fontSize;
+    if (defaultSize > -1)
+    {
+      fontSize = defaultSize;
+    }
+    else
+    {
+      Font font = def.getFont(key);
+      fontSize = font == null ? 18 : font.getSize();
+    }
+    return (int)Math.ceil(fontSize * factor);
+  }
+
+  public void initUI()
+  {
+    scaler.logSettings();
+    initializeLookAndFeel();
+
+    Settings settings = Settings.getInstance();
+    UIDefaults def = UIManager.getDefaults();
+
+    Font configuredStdFont = settings.getStandardFont();
+    Font stdFont = configuredStdFont;
+
+    if (stdFont == null)
+    {
+      if (isWindowsLookAndFeel())
+      {
+        // new Font("Segoe UI") creates a font with the family "Dialog"
+        // that looks very different to a "Segoe UI" with the family "Segoe UI" that is created by StyleContext.getFont()
+        stdFont = StyleContext.getDefaultStyleContext().getFont("Segoe UI", Font.PLAIN, Settings.getInstance().getDefaultFontSize());
+      }
+      else if (Settings.getInstance().hasGlobalFontSizeDefined())
+      {
+        Font defaultFont = def.getFont("Menu.font");
+        stdFont = defaultFont.deriveFont((float)Settings.getInstance().getDefaultFontSize());
+      }
+    }
+
+    if (stdFont != null)
+    {
+      for (String property : fontProperties)
+      {
+        def.put(property, stdFont);
+      }
+    }
+
+    if (configuredStdFont == null && Settings.getInstance().getScaleFonts() && !useFlatLafScaling())
+    {
+      scaleDefaultFonts();
+    }
+
+    if (isWindowsLookAndFeel())
+    {
+      adjustWindowsLnF();
+    }
+
+    if (isMetalLNF)
+    {
+      adjustMetalLNF();
+    }
+
+    Font dataFont = settings.getDataFont(Settings.getInstance().applyDefaultDataFont());
+    if (dataFont != null)
+    {
+      def.put("Table.font", dataFont);
+      def.put("TableHeader.font", dataFont);
+    }
+
+    def.put("Button.showMnemonics", GuiSettings.getShowMnemonics());
+    UIManager.put("Synthetica.extendedFileChooser.rememberLastDirectory", false);
+  }
+
+  private void adjustMetalLNF()
+  {
+    if (Settings.getInstance().getBoolProperty("workbench.gui.adjust.metal.gridcolor", true))
+    {
+      adjustTableGridColor();
+    }
+
+    if (Settings.getInstance().getBoolProperty("workbench.gui.adjust.metal.borders", true))
+    {
+      adjustBorders();
+    }
+  }
+
+  private void adjustWindowsLnF()
+  {
+    if (!Settings.getInstance().getBoolProperty("workbench.gui.adjust.windows.theme", true)) return;
+    adjustBorders();
+    adjustTableGridColor();
+  }
+
+  private void adjustBorders()
+  {
+    UIDefaults def = UIManager.getDefaults();
+    Border b = new CompoundBorder(new LineBorder(ColorUtils.brighter(Color.LIGHT_GRAY, 0.90), 1), new EmptyBorder(2, 1, 1, 1));
+    def.put("TextField.border", b);
+    def.put("TextArea.border", b);
+    def.put("PasswordField.border", b);
+  }
+
+  private void adjustTableGridColor()
+  {
+    UIDefaults def = UIManager.getDefaults();
+    Color c = Settings.getInstance().getColor("workbench.table.gridcolor", new Color(215,215,215));
+    def.put("Table.gridColor", c);
+  }
+
+  private void scaleDefaultFonts()
+  {
+    LogMgr.logInfo(new CallerInfo(){}, "Scaling default fonts by: " + scaler.getScaleFactor());
+
+    UIDefaults def = UIManager.getDefaults();
+
+    // when the user configures a scale factor, don't check the menu fonts
+    boolean checkJavaFonts = Settings.getInstance().getScaleFactor() < 0;
+
+    for (String property : fontProperties)
+    {
+      if (checkJavaFonts && noScale.contains(property)) continue;
+      Font base = def.getFont(property);
+      if (base != null)
+      {
+        Font scaled = scaler.scaleFont(base);
+        def.put(property, scaled);
+      }
+    }
+  }
+
+  private String getDefaultLookAndFeel()
+  {
+    if (PlatformHelper.isLinux() && lnfManager.isFlatLafLibPresent())
+    {
+      return LnFDefinition.FLATLAF_LIGHT_CLASS;
+    }
+    return UIManager.getSystemLookAndFeelClassName();
+  }
+
+  protected void initializeLookAndFeel()
+  {
+    String className = GuiSettings.getLookAndFeelClass();
+
+    try
+    {
+      if (StringUtil.isEmpty(className))
+      {
+        className = getDefaultLookAndFeel();
+      }
+      LnFDefinition def = lnfManager.findLookAndFeel(className);
+
+      if (def == null)
+      {
+        LogMgr.logError(new CallerInfo(){}, "Specified Look & Feel " + className + " not available!", null);
+        setSystemLnF();
+      }
+      else
+      {
+        // Fix for bug: https://bugs.java.com/bugdatabase/view_bug.do?bug_id=8179014
+        // under Windows 10 with the "Creators Update"
+        if (className.contains(".plaf.windows.") && Settings.getInstance().getBoolProperty("workbench.gui.fix.filechooser.bug", false))
+        {
+          UIManager.put("FileChooser.useSystemExtensionHiding", false);
+        }
+        UIManager.put("FileChooser.useSystemIcons", Boolean.TRUE);
+
+        // I hate the bold menu font in the Metal LnF
+        UIManager.put("swing.boldMetal", Boolean.FALSE);
+
+        // Remove Synthetica's own window decorations
+        UIManager.put("Synthetica.window.decoration", Boolean.FALSE);
+
+        // Remove the extra icons for read only text fields and
+        // the "search bar" in the main menu for the Substance Look & Feel
+        System.setProperty("substancelaf.noExtraElements", "");
+
+        if (className.startsWith("org.jb2011.lnf.beautyeye"))
+        {
+          UIManager.put("RootPane.setupButtonVisible", false);
+        }
+
+        LnFLoader loader = new LnFLoader(def);
+
+        // Enable configuration of FlatLaf options
+        if (className.startsWith("com.formdev.flatlaf"))
+        {
+          isFlatLaf = true;
+          configureFlatLaf(loader);
+        }
+        else if (className.contains("plaf.windows"))
+        {
+          isWindowsLnF = true;
+        }
+        else if (className.startsWith("com.jgoodies.looks.plastic"))
+        {
+          isJGoodies = true;
+        }
+        else if (className.endsWith("MetalLookAndFeel"))
+        {
+          isMetalLNF = true;
+        }
+
+        LookAndFeel lnf = null;
+        if (def.getThemeFile() != null)
+        {
+          lnf = loadFlatLafTheme(loader, def.getThemeFile());
+        }
+
+        if (lnf == null)
+        {
+          lnf = loader.getLookAndFeel();
+        }
+
+        UIManager.setLookAndFeel(lnf);
+
+        if (className.startsWith("com.alee.laf"))
+        {
+          isWebLaf = true;
+          initializeWebLaf();
+        }
+        PlatformHelper.installGtkPopupBugWorkaround();
+      }
+    }
+    catch (Throwable e)
+    {
+      LogMgr.logError(new CallerInfo(){}, "Could not set look and feel to [" + className + "]. Look and feel will be ignored", e);
+      setSystemLnF();
+    }
+  }
+
+  private LookAndFeel loadFlatLafTheme(LnFLoader loader, File themeFile)
+  {
+    if (!themeFile.exists()) return null;
+    try (InputStream in = new FileInputStream(themeFile))
+    {
+      Class theme = loader.loadClass("com.formdev.flatlaf.IntelliJTheme", false);
+      Method createLaf = theme.getMethod("createLaf", InputStream.class);
+      LookAndFeel lnf = (LookAndFeel)createLaf.invoke(theme, in);
+      LogMgr.logInfo(new CallerInfo(){}, "Loaded FlatLaf theme from " + themeFile);
+      return lnf;
+    }
+    catch (Throwable th)
+    {
+      LogMgr.logWarning(new CallerInfo(){}, "Could not load FlatLaf theme " + themeFile.getAbsolutePath());
+      return loadDefaultFlatLaf(loader);
+    }
+  }
+
+  private LookAndFeel loadDefaultFlatLaf(LnFLoader loader)
+  {
+    try
+    {
+      return loader.getLookAndFeel(LnFDefinition.FLATLAF_LIGHT_CLASS);
+    }
+    catch (Throwable th)
+    {
+      LogMgr.logWarning(new CallerInfo(){}, "Could not load " + LnFDefinition.FLATLAF_LIGHT_CLASS);
+      return null;
+    }
+  }
+
+  private boolean useFlatLafScaling()
+  {
+    if (!isFlatLaf) return false;
+
+    // Don't use the FlatLaf scaling if the user enabled Java or FlatLaf scaling
+    if (System.getProperty("sun.java2d.uiScale", null) != null) return false;
+    if (System.getProperty("flatlaf.uiScale", null) != null) return false;
+
+    if (PlatformHelper.isLinux())
+    {
+      return Settings.getInstance().getBoolProperty("workbench.gui.scale.flatlaf.linux", true);
+    }
+
+    if (PlatformHelper.isWindows())
+    {
+      return Settings.getInstance().getBoolProperty("workbench.gui.scale.flatlaf.windows", false);
+    }
+
+    if (PlatformHelper.isMacOS())
+    {
+      return Settings.getInstance().getBoolProperty("workbench.gui.scale.flatlaf.macos", false);
+    }
+
+    return Settings.getInstance().getBoolProperty("workbench.gui.scale.flatlaf", true);
+  }
+
+  private void configureFlatLaf(LnFLoader loader)
+  {
+    try
+    {
+      if (scaler.isHiDPI() && useFlatLafScaling())
+      {
+        String scaleFactor = scaler.getCurrentDPI() + "dpi";
+        LogMgr.logInfo(new CallerInfo(){}, "Setting FlatLaf.uiSacle to: " + scaleFactor);
+        System.setProperty("flatlaf.uiScale", scaleFactor);
+      }
+
+      Class flatLaf = loader.loadClass("com.formdev.flatlaf.FlatLaf", false);
+      Method registerPackage = flatLaf.getMethod("registerCustomDefaultsSource", String.class, ClassLoader.class);
+      registerPackage.invoke(null, "workbench.resource", getClass().getClassLoader());
+
+      Method registerDir = flatLaf.getMethod("registerCustomDefaultsSource", File.class);
+
+      registerDir.invoke(null, Settings.getInstance().getConfigDir());
+
+      String props = Settings.getInstance().getProperty("workbench.flatlaf.propdir", null);
+      if (StringUtil.isNotBlank(props))
+      {
+        File propdir = new File(props);
+        if (propdir.isDirectory())
+        {
+          registerDir.invoke(null, propdir);
+        }
+      }
+
+      ClasspathUtil util = new ClasspathUtil();
+      registerDir.invoke(null, util.getExtDir());
+      registerDir.invoke(null, util.getJarDir());
+    }
+    catch (Throwable th)
+    {
+      LogMgr.logWarning(new CallerInfo(){}, "Could not initialize FlatLaf", th);
+    }
+  }
+
+  private void initializeWebLaf()
+  {
+    try
+    {
+      LookAndFeel lookAndFeel = UIManager.getLookAndFeel();
+      Method init = lookAndFeel.getClass().getMethod("initializeManagers");
+      init.invoke(null, (Object[])null);
+
+      UIManager.getDefaults().put("ToolBarUI", "com.alee.laf.toolbar.WebToolBarUI");
+      UIManager.getDefaults().put("TabbedPaneUI", "com.alee.laf.toolbar.WebTabbedPaneUI");
+      UIManager.getDefaults().put("SplitPaneUI", "com.alee.laf.splitpane.WebSplitPaneUI");
+    }
+    catch (Throwable th)
+    {
+      LogMgr.logWarning(new CallerInfo(){}, "Could not initialize WebLaf", th);
+    }
+  }
+
+  private void setSystemLnF()
+  {
+    try
+    {
+      String cls = UIManager.getSystemLookAndFeelClassName();
+      UIManager.setLookAndFeel(cls);
+      isWindowsLnF = cls.contains("plaf.windows");
+      isFlatLaf = false;
+      isJGoodies = false;
+      isWebLaf = false;
+    }
+    catch (Exception ex)
+    {
+      // should not happen
+    }
+  }
+}

@@ -1,0 +1,66 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.util;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+public class ByteBufferTest
+{
+
+  @Test
+  public void testByteBuffer()
+  {
+    try
+    {
+      ByteBuffer buffer = new ByteBuffer();
+      int size = 1024;
+      byte[] data = new byte[size];
+      for (int i = 0; i < size; i++)
+      {
+        data[i] = (byte)(i % 255);
+      }
+      buffer.append(data);
+      buffer.append(data);
+      assertEquals(size * 2, buffer.getLength());
+      byte b = buffer.getBuffer()[0];
+      assertEquals(0, b);
+      b = buffer.getBuffer()[size];
+      assertEquals(0, b);
+      b = buffer.getBuffer()[size + 1];
+      assertEquals(1, b);
+      int l = buffer.getBuffer().length;
+      assertEquals(2048, l);
+      byte[] more = new byte[20];
+      buffer.append(more);
+      l = buffer.getLength();
+      assertEquals(2068, l);
+
+      more = new byte[2345];
+      buffer.append(more);
+      assertEquals(2068 + 2345, buffer.getLength());
+    }
+    catch (Exception e)
+    {
+      e.printStackTrace();
+      fail();
+    }
+  }
+
+}

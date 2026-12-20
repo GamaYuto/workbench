@@ -1,0 +1,163 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.dbms.oracle;
+
+import java.sql.SQLException;
+import java.util.List;
+
+import workbench.db.ColumnIdentifier;
+import workbench.db.DbObject;
+import workbench.db.WbConnection;
+
+import workbench.util.SqlUtil;
+
+public class OracleDomain
+  implements DbObject
+{
+  public static final String TYPE_NAME = "DOMAIN";
+
+  private String schema;
+  private String name;
+  private String remarks;
+  private String dataDisplay;
+  private String source;
+  private List<ColumnIdentifier> columns;
+
+  public OracleDomain()
+  {
+  }
+
+  public OracleDomain(String schema, String name)
+  {
+    this.schema = schema;
+    this.name = name;
+  }
+
+  public String getDataDisplay()
+  {
+    return dataDisplay;
+  }
+
+  public void setDataDisplay(String dataDisplay)
+  {
+    this.dataDisplay = dataDisplay;
+  }
+
+  public List<ColumnIdentifier> getColumns()
+  {
+    return columns;
+  }
+
+  public void setColumns(List<ColumnIdentifier> columns)
+  {
+    this.columns = columns;
+  }
+
+  @Override
+  public String getCatalog()
+  {
+    return null;
+  }
+
+  @Override
+  public void setSchema(String schema)
+  {
+    this.schema = schema;
+  }
+
+  @Override
+  public String getSchema()
+  {
+    return schema;
+  }
+
+  @Override
+  public String getObjectType()
+  {
+    return TYPE_NAME;
+  }
+
+  @Override
+  public void setName(String name)
+  {
+    this.name = name;
+  }
+
+  @Override
+  public String getObjectName()
+  {
+    return name;
+  }
+
+  @Override
+  public String getObjectName(WbConnection conn)
+  {
+    return name;
+  }
+
+  @Override
+  public String getObjectExpression(WbConnection conn)
+  {
+    return name;
+  }
+
+  @Override
+  public String getFullyQualifiedName(WbConnection conn)
+  {
+    return SqlUtil.fullyQualifiedName(conn, this);
+  }
+
+  @Override
+  public CharSequence getSource(WbConnection con)
+    throws SQLException
+  {
+    OracleDomainReader reader = new OracleDomainReader();
+    return reader.getObjectSource(con, this)    ;
+  }
+
+  @Override
+  public String getObjectNameForDrop(WbConnection con)
+  {
+    return SqlUtil.fullyQualifiedName(con, this);
+  }
+
+  @Override
+  public String getComment()
+  {
+    return remarks;
+  }
+
+  @Override
+  public void setComment(String comment)
+  {
+    this.remarks = comment;
+  }
+
+  @Override
+  public String getDropStatement(WbConnection con, boolean cascade)
+  {
+    return null;
+  }
+
+  @Override
+  public boolean supportsGetSource()
+  {
+    return true;
+  }
+
+}

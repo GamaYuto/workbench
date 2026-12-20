@@ -1,0 +1,510 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.gui.components;
+
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.GraphicsEnvironment;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.Window;
+import java.awt.event.ItemEvent;
+import java.awt.event.ItemListener;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.swing.BorderFactory;
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.DefaultListModel;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.ListModel;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import javax.swing.event.ListSelectionEvent;
+import javax.swing.event.ListSelectionListener;
+import javax.swing.text.StyleContext;
+
+import workbench.interfaces.ValidatingComponent;
+import workbench.log.CallerInfo;
+import workbench.log.LogMgr;
+import workbench.resource.GuiSettings;
+import workbench.resource.ResourceMgr;
+import workbench.resource.Settings;
+
+import workbench.gui.WbSwingUtilities;
+
+import workbench.util.StringUtil;
+import workbench.util.WbThread;
+
+public class WbFontChooser
+  extends JPanel
+  implements ValidatingComponent
+{
+  private boolean updating;
+  private Thread fontFiller;
+  private final boolean monospacedOnly;
+  private Font toSelect;
+  private final String defaultLabel;
+
+  public WbFontChooser(boolean monospacedOnly)
+  {
+    super();
+    this.defaultLabel = ResourceMgr.getString("LblDefaultIndicator");
+    initComponents();
+    fontSizeComboBox.setPrototypeDisplayValue(" (" + defaultLabel + ") ");
+    this.fontSizeComboBox.insertItemAt(defaultLabel, 0);
+    this.fontSizeComboBox.setSelectedIndex(0);
+    this.monospacedOnly = monospacedOnly;
+  }
+
+  @Override
+  public boolean validateInput()
+  {
+    Font font = getSelectedFont();
+    if (font == null)
+    {
+      return false;
+    }
+
+    if (this.monospacedOnly)
+    {
+      if (!isMonospace(font))
+      {
+        WbSwingUtilities.showErrorMessageKey(this, "ErrOnlyMonoFont");
+        return false;
+      }
+    }
+
+    Object value = this.fontSizeComboBox.getSelectedItem();
+    if (value == null)
+    {
+      value = this.fontSizeComboBox.getEditor().getItem();
+    }
+    if (value != null && defaultLabel.equals(value.toString()) || StringUtil.isNumber(value.toString()))
+    {
+      return true;
+    }
+    String msg = ResourceMgr.getFormattedString("ErrInvalidNumber", value);
+    WbSwingUtilities.showErrorMessage(msg);
+
+    return false;
+  }
+
+  @Override
+  public void componentDisplayed()
+  {
+    fillFontList();
+  }
+
+  @Override
+  public void componentWillBeClosed()
+  {
+    if (fontFiller != null)
+    {
+      fontFiller.interrupt();
+    }
+  }
+
+ public void setSelectedFont(Font aFont)
+  {
+    if (this.fontNameList.getModel().getSize() <= 0)
+    {
+      // Wait until the list of fonts is populateds
+      this.toSelect = aFont;
+      return;
+    }
+
+    this.updating = true;
+    try
+    {
+      if (aFont != null)
+      {
+        String name = aFont.getFamily();
+        int size = aFont.getSize();
+        int style = aFont.getStyle();
+
+        this.fontNameList.setSelectedValue(name, true);
+        if (size <= 0)
+        {
+          this.fontSizeComboBox.setSelectedIndex(0);
+        }
+        else
+        {
+          this.fontSizeComboBox.setSelectedItem(Integer.toString(size));
+        }
+        this.boldCheckBox.setSelected((style & Font.BOLD) == Font.BOLD);
+        this.italicCheckBox.setSelected((style & Font.ITALIC) == Font.ITALIC);
+      }
+      else
+      {
+        this.fontNameList.clearSelection();
+        this.fontSizeComboBox.setSelectedIndex(0);
+        this.boldCheckBox.setSelected(false);
+        this.italicCheckBox.setSelected(false);
+      }
+    }
+    catch (Exception e)
+    {
+    }
+    this.updating = false;
+    this.updateFontDisplay();
+  }
+
+  public Font getSelectedFont()
+  {
+    String fontName = (String)this.fontNameList.getSelectedValue();
+    if (fontName == null) return null;
+    int size = StringUtil.getIntValue((String)this.fontSizeComboBox.getSelectedItem());
+    int style = Font.PLAIN;
+
+    if (this.italicCheckBox.isSelected())
+    {
+      style = style | Font.ITALIC;
+    }
+
+    if (this.boldCheckBox.isSelected())
+    {
+      style = style | Font.BOLD;
+    }
+    Font f = StyleContext.getDefaultStyleContext().getFont(fontName, style, size);
+    return f;
+  }
+
+  public static Font chooseFont(JComponent owner, Font defaultFont, boolean monospacedOnly)
+  {
+    WbFontChooser chooser = new WbFontChooser(monospacedOnly);
+    chooser.setSelectedFont(defaultFont);
+    Font result = null;
+    JDialog parent = null;
+    Window win = SwingUtilities.getWindowAncestor(owner);
+    if (win instanceof JDialog dialog)
+    {
+      parent = dialog;
+    }
+
+    boolean OK = ValidatingDialog.showOKCancelDialog(parent, chooser, ResourceMgr.getString("TxtWindowTitleChooseFont"));
+
+    if (OK)
+    {
+      result = chooser.getSelectedFont();
+    }
+    return result;
+  }
+
+  private void fillFontList()
+  {
+    fontFiller = WbThread.startVirtualThread("Fill Fontlist", () ->
+    {
+        try
+        {
+          WbSwingUtilities.showWaitCursor(WbFontChooser.this);
+          final ListModel fonts = getFontList();
+          WbSwingUtilities.invoke(() ->
+          {
+            fontNameList.setModel(fonts);
+            if (toSelect != null)
+            {
+              setSelectedFont(toSelect);
+              toSelect = null;
+            }
+          });
+          fontFiller = null;
+        }
+        finally
+        {
+          WbSwingUtilities.showDefaultCursor(WbFontChooser.this);
+        }
+    });
+  }
+
+  private ListModel getFontList()
+  {
+    final CallerInfo ci = new CallerInfo(){};
+    long start = System.currentTimeMillis();
+    String[] fonts = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+    long duration = System.currentTimeMillis() - start;
+    LogMgr.logInfo(ci, "Retrieving " + fonts.length + " font names took: " + duration + "ms");
+
+    DefaultListModel model = new DefaultListModel();
+
+    long charWidthDuration = 0;
+    long getFMDuration = 0;
+    long canDisplayDuration = 0;
+
+    boolean checkMonospace = monospacedOnly;
+    long maxDuration = Settings.getInstance().getIntProperty("workbench.gui.font.filter.maxduration", 3000);
+    List<String> ignoredFonts = new ArrayList<>();
+
+    start = System.currentTimeMillis();
+    for (String font : fonts)
+    {
+      if (checkMonospace)
+      {
+        Font f = StyleContext.getDefaultStyleContext().getFont(font, Font.PLAIN, 12);
+
+        long st = System.currentTimeMillis();
+        boolean canDisplay = f.canDisplay('A');
+        canDisplayDuration += (System.currentTimeMillis() - st);
+
+        if (!canDisplay && GuiSettings.getCheckFontDisplayCapability())
+        {
+          LogMgr.logDebug(ci, "Ignoring font " + font + " because it reports that it can't display the character A");
+          ignoredFonts.add(font);
+          continue;
+        }
+
+        st = System.currentTimeMillis();
+        FontMetrics fm = getFontMetrics(f);
+
+        getFMDuration += (System.currentTimeMillis() - st);
+
+        st = System.currentTimeMillis();
+        int mWidth = fm.charWidth('M');
+        int iWidth = fm.charWidth('i');
+
+        charWidthDuration += (System.currentTimeMillis() - st);
+
+        if (iWidth != mWidth)
+        {
+          LogMgr.logDebug(ci, "Excluding font " + font + " because it does not appear to be a monospaced font. " +
+            "Width of M: " + mWidth + ", width of i: " + iWidth);
+          continue;
+        }
+
+        if ((System.currentTimeMillis() - start) >= maxDuration)
+        {
+          LogMgr.logWarning(ci, "Filtering monospaced fonts took too more than " + maxDuration + "ms. Aborting test for monspaced fonts");
+          checkMonospace = false;
+        }
+      }
+      model.addElement(font);
+    }
+
+    duration = System.currentTimeMillis() - start;
+    if (monospacedOnly)
+    {
+      LogMgr.logInfo(ci, "Filtering monospaced fonts took: " + duration + "ms");
+      if (duration >= 500 || (monospacedOnly != checkMonospace))
+      {
+        LogMgr.logInfo(ci,
+          "getFontMetrics() took: " + getFMDuration + "ms, " +
+          "charWidth() took: " + charWidthDuration + "ms, " +
+          "canDisplay() took: " + canDisplayDuration + "ms");
+      }
+      if (!ignoredFonts.isEmpty())
+      {
+        LogMgr.logDebug(ci, "The following " + ignoredFonts.size() + " fonts were ignored because they can't display plain characters: " +
+          StringUtil.listToString(ignoredFonts, ',', true));
+      }
+    }
+    return model;
+  }
+
+  private boolean isMonospace(Font f)
+  {
+    try
+    {
+      FontMetrics fm = sampleLabel.getFontMetrics(f);
+      if (!f.canDisplay('A')) return false;
+      int mWidth = fm.charWidth('M');
+      int iWidth = fm.charWidth('i');
+      return iWidth == mWidth;
+    }
+    catch (Throwable th)
+    {
+      return true;
+    }
+  }
+
+  private void updateFontDisplay()
+  {
+    if (!this.updating)
+    {
+      synchronized (this)
+      {
+        this.updating = true;
+        try
+        {
+          Font f = this.getSelectedFont();
+          if (f != null)
+          {
+            this.sampleLabel.setFont(getDisplayFont(f));
+            this.sampleLabel.setText(f.getFontName());
+          }
+          else
+          {
+            this.sampleLabel.setText("");
+          }
+        }
+        finally
+        {
+          this.updating = false;
+        }
+      }
+    }
+  }
+
+  public static Font getDisplayFont(Font f)
+  {
+    if (f == null || f.getSize() > 0) return f;
+    return new Font(f.getFontName(), f.getStyle(), Settings.getInstance().getDefaultFontSize());
+  }
+
+  /** This method is called from within the constructor to
+   * initialize the form.
+   * WARNING: Do NOT modify this code. The content of this method is
+   * always regenerated by the Form Editor.
+   */
+  // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
+  private void initComponents()
+  {
+    GridBagConstraints gridBagConstraints;
+
+    fontSizeComboBox = new JComboBox();
+    jScrollPane1 = new JScrollPane();
+    fontNameList = new JList();
+    boldCheckBox = new JCheckBox();
+    italicCheckBox = new JCheckBox();
+    sampleLabel = new JLabel();
+
+    setMinimumSize(new Dimension(320, 240));
+    setPreferredSize(new Dimension(320, 240));
+    setLayout(new GridBagLayout());
+
+    fontSizeComboBox.setEditable(true);
+    fontSizeComboBox.setModel(new DefaultComboBoxModel(new String[] { "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "36" }));
+    fontSizeComboBox.addItemListener(new ItemListener()
+    {
+      public void itemStateChanged(ItemEvent evt)
+      {
+        fontSizeComboBoxupdateFontDisplay(evt);
+      }
+    });
+    gridBagConstraints = new GridBagConstraints();
+    gridBagConstraints.gridx = 1;
+    gridBagConstraints.gridy = 0;
+    gridBagConstraints.fill = GridBagConstraints.HORIZONTAL;
+    gridBagConstraints.anchor = GridBagConstraints.NORTHWEST;
+    gridBagConstraints.insets = new Insets(0, 8, 0, 1);
+    add(fontSizeComboBox, gridBagConstraints);
+
+    fontNameList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+    fontNameList.setVisibleRowCount(12);
+    fontNameList.addListSelectionListener(new ListSelectionListener()
+    {
+      public void valueChanged(ListSelectionEvent evt)
+      {
+        fontNameListValueChanged(evt);
+      }
+    });
+    jScrollPane1.setViewportView(fontNameList);
+
+    gridBagConstraints = new GridBagConstraints();
+    gridBagConstraints.gridx = 0;
+    gridBagConstraints.gridy = 0;
+    gridBagConstraints.gridheight = 4;
+    gridBagConstraints.fill = GridBagConstraints.BOTH;
+    gridBagConstraints.anchor = GridBagConstraints.NORTHWEST;
+    gridBagConstraints.weightx = 1.0;
+    gridBagConstraints.weighty = 1.0;
+    add(jScrollPane1, gridBagConstraints);
+
+    boldCheckBox.setText(ResourceMgr.getString("LblBold")); // NOI18N
+    boldCheckBox.addItemListener(new ItemListener()
+    {
+      public void itemStateChanged(ItemEvent evt)
+      {
+        boldCheckBoxupdateFontDisplay(evt);
+      }
+    });
+    gridBagConstraints = new GridBagConstraints();
+    gridBagConstraints.gridx = 1;
+    gridBagConstraints.gridy = 2;
+    gridBagConstraints.anchor = GridBagConstraints.NORTHWEST;
+    gridBagConstraints.insets = new Insets(0, 5, 0, 0);
+    add(boldCheckBox, gridBagConstraints);
+
+    italicCheckBox.setText(ResourceMgr.getString("LblItalic")); // NOI18N
+    italicCheckBox.addItemListener(new ItemListener()
+    {
+      public void itemStateChanged(ItemEvent evt)
+      {
+        italicCheckBoxupdateFontDisplay(evt);
+      }
+    });
+    gridBagConstraints = new GridBagConstraints();
+    gridBagConstraints.gridx = 1;
+    gridBagConstraints.gridy = 1;
+    gridBagConstraints.anchor = GridBagConstraints.NORTHWEST;
+    gridBagConstraints.insets = new Insets(5, 5, 0, 0);
+    add(italicCheckBox, gridBagConstraints);
+
+    sampleLabel.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createTitledBorder("Preview"), BorderFactory.createEmptyBorder(1, 1, 5, 1)));
+    sampleLabel.setMaximumSize(new Dimension(43, 100));
+    sampleLabel.setMinimumSize(new Dimension(48, 60));
+    sampleLabel.setPreferredSize(new Dimension(48, 60));
+    gridBagConstraints = new GridBagConstraints();
+    gridBagConstraints.gridx = 0;
+    gridBagConstraints.gridy = 4;
+    gridBagConstraints.gridwidth = 2;
+    gridBagConstraints.fill = GridBagConstraints.HORIZONTAL;
+    gridBagConstraints.anchor = GridBagConstraints.LAST_LINE_START;
+    gridBagConstraints.weightx = 1.0;
+    gridBagConstraints.insets = new Insets(7, 0, 0, 0);
+    add(sampleLabel, gridBagConstraints);
+  }// </editor-fold>//GEN-END:initComponents
+
+  private void fontNameListValueChanged(javax.swing.event.ListSelectionEvent evt)//GEN-FIRST:event_fontNameListValueChanged
+  {//GEN-HEADEREND:event_fontNameListValueChanged
+    updateFontDisplay();
+  }//GEN-LAST:event_fontNameListValueChanged
+
+  private void italicCheckBoxupdateFontDisplay(java.awt.event.ItemEvent evt)//GEN-FIRST:event_italicCheckBoxupdateFontDisplay
+  {//GEN-HEADEREND:event_italicCheckBoxupdateFontDisplay
+    updateFontDisplay();
+  }//GEN-LAST:event_italicCheckBoxupdateFontDisplay
+
+  private void boldCheckBoxupdateFontDisplay(java.awt.event.ItemEvent evt)//GEN-FIRST:event_boldCheckBoxupdateFontDisplay
+  {//GEN-HEADEREND:event_boldCheckBoxupdateFontDisplay
+    updateFontDisplay();
+  }//GEN-LAST:event_boldCheckBoxupdateFontDisplay
+
+  private void fontSizeComboBoxupdateFontDisplay(java.awt.event.ItemEvent evt)//GEN-FIRST:event_fontSizeComboBoxupdateFontDisplay
+  {//GEN-HEADEREND:event_fontSizeComboBoxupdateFontDisplay
+    updateFontDisplay();
+  }//GEN-LAST:event_fontSizeComboBoxupdateFontDisplay
+
+  // Variables declaration - do not modify//GEN-BEGIN:variables
+  public JCheckBox boldCheckBox;
+  public JList fontNameList;
+  public JComboBox fontSizeComboBox;
+  public JCheckBox italicCheckBox;
+  public JScrollPane jScrollPane1;
+  public JLabel sampleLabel;
+  // End of variables declaration//GEN-END:variables
+
+}

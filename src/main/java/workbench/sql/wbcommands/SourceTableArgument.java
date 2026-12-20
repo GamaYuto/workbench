@@ -1,0 +1,327 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.sql.wbcommands;
+
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import workbench.log.CallerInfo;
+import workbench.log.LogMgr;
+
+import workbench.db.DbObject;
+import workbench.db.DbObjectFinder;
+import workbench.db.DbSearchPath;
+import workbench.db.SequenceDefinition;
+import workbench.db.TableIdentifier;
+import workbench.db.WbConnection;
+
+import workbench.util.CollectionUtil;
+import workbench.util.SqlUtil;
+import workbench.util.StringUtil;
+import workbench.util.WbStringTokenizer;
+
+/**
+ * Evaluate table arguments that may contain wildcards.
+ */
+public class SourceTableArgument
+{
+  private final List<String> missingTables = new ArrayList<>();
+  private final List<DbObject> objects = new ArrayList<>();
+  private boolean wildcardsPresent;
+  private boolean schemaAsCatalog;
+
+  public SourceTableArgument(String includeTables, WbConnection dbConn)
+    throws SQLException
+  {
+    if (dbConn == null) return;
+    schemaAsCatalog = !dbConn.getDbSettings().supportsSchemas();
+    initTableList(includeTables, null, null, dbConn.getMetadata().getTableTypesArray(), dbConn);
+  }
+
+  /**
+   *
+   * @param includeTables the parameter value to include tables
+   * @param excludeTables the parameter value to exclude tables
+   * @param schema        the schema to look in
+   * @param dbConn        the connection to use
+   * <p/>
+   * @throws SQLException
+   */
+  public SourceTableArgument(String includeTables, String excludeTables, String schema, WbConnection dbConn)
+    throws SQLException
+  {
+    if (dbConn == null) return;
+
+    String[] types = dbConn.getMetadata().getTablesAndViewTypes();
+    schemaAsCatalog = !dbConn.getDbSettings().supportsSchemas();
+    initTableList(includeTables, excludeTables, schema, types, dbConn);
+  }
+
+  /**
+   *
+   * @param includeTables  the tables to include may be null if a schema name is supplied
+   * @param excludeTables  tablename to exclude
+   * @param schema         the schema to use. May be null if table names are supplied
+   *                       if no table names are supplied, "%" or "*" can be used to return all tables from all schemas
+   * @param types          the object types to retrieve
+   * @param dbConn         the connection
+   *
+   * @throws SQLException
+   */
+  public SourceTableArgument(String includeTables, String excludeTables, String schema, String[] types, WbConnection dbConn)
+    throws SQLException
+  {
+    if (StringUtil.isEmpty(includeTables) && StringUtil.isEmpty(schema)) return;
+    if (dbConn == null) return;
+    schemaAsCatalog = !dbConn.getDbSettings().supportsSchemas();
+
+    initTableList(includeTables, excludeTables, schema, types, dbConn);
+  }
+
+  private void initTableList(String includeTables, String excludeTables, String schema, String[] types, WbConnection dbConn)
+    throws SQLException
+  {
+    missingTables.clear();
+    List<DbObject> toAdd = retrieveObjects(includeTables, schema, true, types, dbConn);
+    objects.addAll(toAdd);
+
+    if (StringUtil.isNotBlank(excludeTables))
+    {
+      List<DbObject> toRemove = retrieveObjects(excludeTables, schema, false, null, dbConn);
+      objects.removeAll(toRemove);
+    }
+  }
+
+  public static String[] parseTypes(String types, WbConnection conn)
+  {
+    if (StringUtil.isBlank(types)) return conn.getMetadata().getSelectableTypes();
+
+    if ("%".equals(types) || "*".equals(types)) return null;
+
+    List<String> typeList = StringUtil.stringToList(types.toUpperCase());
+
+    if (typeList.isEmpty()) return conn.getMetadata().getSelectableTypes();
+
+    String[] result = new String[typeList.size()];
+
+    return typeList.toArray(result);
+  }
+
+  public void removeIdentitySequences()
+  {
+    List<? extends DbObject> toRemove =
+      objects.stream().
+      filter(SequenceDefinition.class::isInstance).
+      map(SequenceDefinition.class::cast).
+      filter(s -> s.isIdentitySequence() && containsTable(s.getRelatedTable())).
+      toList();
+
+    objects.removeAll(toRemove);
+  }
+
+  private boolean containsTable(TableIdentifier tbl)
+  {
+    if (tbl == null) return false;
+
+    for (DbObject dbo : objects)
+    {
+      if (SqlUtil.objectNamesAreEqual(dbo, tbl, true)) return true;
+    }
+    return false;
+  }
+
+  private List<DbObject> retrieveObjects(String arg, String schema, boolean checkWildcard, String[] types, WbConnection dbConn)
+    throws SQLException
+  {
+    List<String> args = getObjectNames(arg);
+
+    List<DbObject> result = CollectionUtil.arrayList();
+
+    if (args.size() <= 0 && StringUtil.isBlank(schema)) return result;
+
+    boolean useSearchPath = DbSearchPath.Factory.getSearchPathHandler(dbConn).isRealSearchPath() && StringUtil.isBlank(schema);
+
+    String schemaToUse;
+
+    if (useSearchPath)
+    {
+      schemaToUse = null;
+    }
+    else if (StringUtil.isBlank(schema))
+    {
+      if (schemaAsCatalog)
+      {
+        schemaToUse = dbConn.getMetadata().getCurrentCatalog();
+      }
+      else
+      {
+        schemaToUse = dbConn.getMetadata().getCurrentSchema();
+      }
+    }
+    else if (schema.equals("*") || schema.equals("%"))
+    {
+      // all tables from all schemas
+      schemaToUse = null;
+      args = CollectionUtil.arrayList("*");
+    }
+    else
+    {
+      schemaToUse =  dbConn.getMetadata().adjustSchemaNameCase(schema);
+    }
+
+    if (args.isEmpty() && schemaToUse != null)
+    {
+      // find all objects of the given schema
+      List<DbObject> l = null;
+
+      if (schemaAsCatalog)
+      {
+        l = dbConn.getMetadata().getDbObjectList(null, schemaToUse, null, types);
+      }
+      else
+      {
+        l = dbConn.getMetadata().getDbObjectList(null, null, schemaToUse, types);
+      }
+      result.addAll(l);
+    }
+    else
+    {
+      for (String searchName : args)
+      {
+        if (searchName.indexOf('*') > -1 || searchName.indexOf('%') > -1)
+        {
+          if (checkWildcard) this.wildcardsPresent = true;
+
+          TableIdentifier tbl = new TableIdentifier(searchName);
+          adjustTableSchema(tbl, schemaToUse);
+          tbl.adjustCase(dbConn);
+          List<DbObject> l = null;
+          if (schemaAsCatalog)
+          {
+            l = dbConn.getMetadata().getDbObjectList(tbl.getTableName(), tbl.getSchema(), null, types);
+          }
+          else
+          {
+            l = dbConn.getMetadata().getDbObjectList(tbl.getTableName(), null, tbl.getSchema(), types);
+          }
+          result.addAll(l);
+        }
+        else
+        {
+          TableIdentifier toSearch = new TableIdentifier(searchName, dbConn);
+          adjustTableSchema(toSearch, schemaToUse);
+          TableIdentifier tbl = new DbObjectFinder(dbConn).searchObjectOnPath(toSearch, types);
+
+          if (tbl != null)
+          {
+            result.add(tbl);
+          }
+          else
+          {
+            missingTables.add(searchName);
+            LogMgr.logDebug(new CallerInfo(){}, "Table " + searchName + " not found!");
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  private void adjustTableSchema(TableIdentifier tbl, String schemaToUse)
+  {
+    if (tbl.getSchema() == null && StringUtil.isNotEmpty(schemaToUse))
+    {
+      if (schemaAsCatalog)
+      {
+        tbl.setCatalog(schemaToUse);
+      }
+      else
+      {
+        tbl.setSchema(schemaToUse);
+      }
+    }
+  }
+
+  /**
+   * If multiple tables have been specified, return those names that could not be found.
+   *
+   * @return  the list of names that could not be found. Never null.
+   */
+  public List<String> getMissingTables()
+  {
+    return missingTables;
+  }
+
+  /**
+   * Returns all DB Object names from the comma separated list.
+   * This is different to {@link StringUtil#stringToList(String)} as it keeps any quotes that
+   * are present in the list.
+   *
+   * @param list a comma separated list of elements (optionally with quotes)
+   * @return a List of Strings as defined by the input string
+   * @see StringUtil#stringToList(java.lang.String)
+   */
+  List<String> getObjectNames(String list)
+  {
+    if (StringUtil.isEmpty(list)) return Collections.emptyList();
+    WbStringTokenizer tok = new WbStringTokenizer(list, ",");
+    tok.setDelimiterNeedsWhitspace(false);
+    tok.setCheckBrackets(false);
+    tok.setKeepQuotes(true);
+    List<String> result = new ArrayList<>();
+    while (tok.hasMoreTokens())
+    {
+      String element = tok.nextToken();
+      if (element == null) continue;
+      element = element.trim();
+      if (element.length() > 0)
+      {
+        result.add(element);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Returns all real tables found by the search arguments.
+   *
+   * Returns an immutable list, never null.
+   */
+  public List<TableIdentifier> getTables()
+  {
+    return objects.
+      stream().
+      filter(d -> d instanceof TableIdentifier).
+      map(d -> (TableIdentifier)d).toList();
+  }
+
+  /**
+   * Returns all objects found by the search arguments.
+   */
+  public List<DbObject> getObjects()
+  {
+    return new ArrayList<>(this.objects);
+  }
+
+  public boolean wasWildcardArgument()
+  {
+    return this.wildcardsPresent;
+  }
+}

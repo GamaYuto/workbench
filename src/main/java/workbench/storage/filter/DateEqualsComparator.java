@@ -1,0 +1,127 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.storage.filter;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+import workbench.resource.ResourceMgr;
+
+import workbench.util.ValueConverter;
+
+public class DateEqualsComparator
+  implements ColumnComparator
+{
+  private final int sqlType;
+
+  public DateEqualsComparator()
+  {
+    this.sqlType = java.sql.Types.TIMESTAMP;
+  }
+
+  public DateEqualsComparator(int type)
+  {
+    this.sqlType = type;
+  }
+
+  @Override
+  public boolean supportsIgnoreCase()
+  {
+    return false;
+  }
+
+  @Override
+  public String getValueExpression(Object value)
+  {
+    return (value == null ? "" : value.toString());
+  }
+
+  @Override
+  public String getOperator()
+  {
+    return "=";
+  }
+
+  @Override
+  public String getUserDisplay()
+  {
+    return ResourceMgr.getString("TxtOpEquals");
+  }
+
+  @Override
+  public boolean needsValue()
+  {
+    return true;
+  }
+
+  @Override
+  public boolean comparesEquality()
+  {
+    return true;
+  }
+
+  @Override
+  public boolean evaluate(Object reference, Object value, boolean ignoreCase)
+  {
+    if (reference == null || value == null) return false;
+    try
+    {
+      return reference.equals(value);
+    }
+    catch (Exception e)
+    {
+      return false;
+    }
+  }
+
+  @Override
+  public boolean supportsType(Class valueClass)
+  {
+    return java.util.Date.class.isAssignableFrom(valueClass) ||
+           LocalDate.class.isAssignableFrom(valueClass) ||
+           LocalDateTime.class.isAssignableFrom(valueClass);
+  }
+
+  @Override
+  public boolean equals(Object other)
+  {
+    return (other.getClass().equals(this.getClass()));
+  }
+
+  @Override
+  public boolean validateInput(Object value)
+  {
+    if (value == null) return false;
+
+    if (value instanceof java.util.Date ||
+        value instanceof LocalDate ||
+        value instanceof LocalDateTime) return true;
+
+    ValueConverter converter = new ValueConverter();
+    try
+    {
+      converter.convertValue(value, this.sqlType);
+      return true;
+    }
+    catch (Exception e)
+    {
+      return false;
+    }
+  }
+
+}

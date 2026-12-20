@@ -1,0 +1,41 @@
+@echo off
+
+setlocal
+
+set JAVA_BINPATH=
+
+if exist "%~dp0jre\bin\java.exe" (
+   set JAVA_BINPATH=%~dp0jre\bin\
+) else (
+   if exist "%WORKBENCH_JDK%\bin\java.exe" (
+     set JAVA_BINPATH=%WORKBENCH_JDK%\bin\
+   ) else (
+     if exist "%JAVA_HOME%\jre\bin\java.exe" (
+        set JAVA_BINPATH=%JAVA_HOME%\jre\bin\
+     ) else (
+       if exist "%JAVA_HOME%\bin\java.exe" set JAVA_BINPATH=%JAVA_HOME%\bin\
+     )
+   )
+)
+
+set wbdir=%~dp0
+
+set cp=%wbdir%sqlworkbench.jar;%wbdir%\ext\*
+
+if "%1"=="console" goto console_mode
+
+:gui
+start "SQL Workbench/J" "%JAVA_BINPATH%javaw.exe" %WB_JAVA_OPTIONS% ^
+      --add-opens java.desktop/com.sun.java.swing.plaf.windows=ALL-UNNAMED ^
+      --add-opens java.desktop/com.sun.java.swing.plaf.motif=ALL-UNNAMED ^
+      --add-opens java.desktop/com.sun.java.swing.plaf.gtk=ALL-UNNAMED ^
+      -Dvisualvm.display.name=SQLWorkbench/J ^
+      -Dsun.java2d.noddraw=true ^
+      -cp "%cp%" workbench.WbStarter %*
+goto :eof
+
+:console_mode
+title SQL Workbench/J
+
+"%JAVA_BINPATH%java.exe" -Dvisualvm.display.name=SQLWorkbench/J ^
+                         -cp "%cp%" workbench.console.SQLConsole %*

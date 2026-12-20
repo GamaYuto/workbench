@@ -1,0 +1,6 @@
+# This file contains a lookup table for version specific files
+# As the list of files doesn't change at runtime, there is no need to make this dynamic
+# The key is the base name, the value is a comma separated list of DBID-version entries
+# where the version specified the minimum version.
+datatypes.wb=oracle-23.0
+keywords.wb=postgresql-19.0

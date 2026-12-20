@@ -1,0 +1,204 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.dbms.oracle;
+
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+import workbench.log.CallerInfo;
+import workbench.log.LogMgr;
+
+import workbench.db.DbObject;
+import workbench.db.JdbcUtils;
+import workbench.db.TableIdentifier;
+import workbench.db.WbConnection;
+
+/**
+ * A class to read information about a partitioned table in Oracle.
+ *
+ */
+public class OracleTablePartitionReader
+  extends AbstractOraclePartitionReader
+{
+
+  public OracleTablePartitionReader(WbConnection conn)
+  {
+    super(conn, true);
+    isIndex = false;
+  }
+
+  protected OracleTablePartitionReader(WbConnection conn, boolean retrieveCompression)
+  {
+    super(conn, retrieveCompression);
+    isIndex = false;
+  }
+
+  @Override
+  protected String getRetrieveColumnsSql()
+  {
+    return
+      "-- SQL Workbench/J \n" +
+      "select column_name, \n" +
+      "       column_position \n" +
+      "from all_part_key_columns \n" +
+      "where object_type = 'TABLE' \n" +
+      "  and owner = ? \n" +
+      "  and name = ? \n" +
+      "order by column_position \n";
+  }
+
+  @Override
+  protected String getRetrievePartitionDefinitionSql()
+  {
+    return
+      "-- SQL Workbench/J \n" +
+      "select owner,  \n" +
+      "       table_name, \n" +
+      "       partitioning_type,  \n" +
+      "       partition_count, \n" +
+      "       partitioning_key_count, \n" +
+      "       subpartitioning_type, \n" +
+      "       subpartitioning_key_count, \n" +
+      "       def_subpartition_count, " +
+      "       " + (supportsIntervals ? "interval" : "null as interval") + ", \n" +
+      "       " + (supportsRefPartitions ? "ref_ptn_constraint_name" : "null as ref_ptn_constraint_name") + ", \n" +
+      "       def_tablespace_name \n " +
+      "from all_part_tables pt \n" +
+      "where pt.owner = ? \n" +
+      "  and pt.table_name = ? ";
+  }
+
+  @Override
+  protected String getRetrievePartitionsSql()
+  {
+    String intervalPartitions = "";
+    if ("RANGE".equalsIgnoreCase(getPartitionType()) && this.intervalDefinition != null)
+    {
+      // only include the interval partitions that were created manually
+      // when the table was created. The others are maintained by Oracle,
+      // so they shouldn't be included.
+      intervalPartitions = "  AND interval = 'NO' \n";
+    }
+    return
+      "-- SQL Workbench/J \n" +
+      "SELECT partition_name,  \n" +
+      "       high_value,  \n" +
+      "       partition_position, \n" +
+      "       subpartition_count, \n" +
+      "       " + (useCompression ? "compression" : "null as compression") +" \n" +
+      "FROM all_tab_partitions \n" +
+      "WHERE table_owner = ?  \n" +
+      "  AND table_name = ? \n" + intervalPartitions +
+      "ORDER BY partition_position";
+  }
+
+  @Override
+  protected String getRetrieveSubColumnsSql()
+  {
+    return
+    "-- SQL Workbench/J \n" +
+    "select name, \n" +
+    "       object_type, \n" +
+    "       column_name, \n" +
+    "       column_position \n" +
+    "from all_subpart_key_columns \n" +
+    "where owner = ? \n" +
+    "  and name = ? \n" +
+    "order by column_position";
+  }
+
+  @Override
+  protected String getRetrieveSubPartitionsSql()
+  {
+    return
+      "-- SQL Workbench/J \n" +
+      "select partition_name,  \n" +
+      "       subpartition_name,  \n" +
+      "       high_value, \n" +
+      "       subpartition_position, \n" +
+      "       " + (useCompression ? "compression" : "null as compression") +" \n" +
+      "from all_tab_subpartitions \n" +
+      "where table_owner = ?  \n" +
+      "  and table_name = ?  \n" +
+      "order by subpartition_position";
+  }
+
+  @Override
+  protected void retrieveSubPartitions(DbObject object, WbConnection conn)
+    throws SQLException
+  {
+    super.retrieveSubPartitions(object, conn);
+    this.retrieveSubPartitionTemplates(object, conn);
+  }
+
+  private void retrieveSubPartitionTemplates(DbObject object, WbConnection conn)
+    throws SQLException
+  {
+    this.templateSubPartitions.clear();
+
+    if (!JdbcUtils.hasMinimumServerVersion(conn, "11.2")) return;
+
+    PreparedStatement pstmt = null;
+    ResultSet rs = null;
+    String sql =
+      "select tpl.subpartition_name,  \n" +
+      "       tpl.high_bound, \n" +
+      "       tpl.subpartition_position, \n" +
+      "       tpl.compression \n" +
+      "from all_subpartition_templates tpl\n" +
+      "where tpl.user_name = ? \n" +
+      "  and tpl.table_name = ?";
+
+    long start = System.currentTimeMillis();
+    TableIdentifier tbl = (TableIdentifier)object;
+    try
+    {
+      pstmt = OracleUtils.prepareQuery(conn, sql);
+      LogMgr.logMetadataSql(new CallerInfo(){}, "sub-partition templates", sql, object.getSchema(), object.getObjectName());
+
+      pstmt.setString(1, tbl.getRawSchema());
+      pstmt.setString(2, tbl.getRawTableName());
+      rs = pstmt.executeQuery();
+
+      while (rs.next())
+      {
+        String subPart = rs.getString("SUBPARTITION_NAME");
+        String value = rs.getString("HIGH_BOUND");
+        int position = rs.getInt("SUBPARTITION_POSITION");
+        String compress = rs.getString("COMPRESSION");
+        OraclePartitionDefinition subPartition = new OraclePartitionDefinition(subPart, subType, position);
+        subPartition.setPartitionValue(value);
+        subPartition.setCompressOption(compress);
+        subPartition.setIsSubpartition(true);
+        this.templateSubPartitions.add(subPartition);
+      }
+    }
+    catch (SQLException ex)
+    {
+      LogMgr.logMetadataError(new CallerInfo(){}, ex, "sub-partition templates", sql, object.getSchema(), object.getObjectName());
+      throw ex;
+    }
+    finally
+    {
+      JdbcUtils.closeAll(rs, pstmt);
+    }
+    long duration = System.currentTimeMillis() - start;
+    LogMgr.logDebug(new CallerInfo(){}, "Retrieving sub partition templates " + object.getObjectName() + " took: " + duration + "ms");
+  }
+}

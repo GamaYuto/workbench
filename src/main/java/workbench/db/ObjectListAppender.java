@@ -1,0 +1,44 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.db;
+
+/**
+ * An ObjectListAppender adds standard types to the list of objects retrieved by DbMetadata.getObjects().
+ *
+ * Once retrieved those objects don't need any further special treatment.
+ *
+ * For more specialized object types an ObjectListExtender should be used.
+ *
+ */
+public interface ObjectListAppender
+{
+  /**
+   * Adds the objects managed by this extender to the existing result.
+   *
+   * The DataStore's structure is the one created by DbMetadata.getObjects()
+   *
+   * @param con the database connection to be used
+   * @param result the DataStore containing the objects already returned by the driver
+   * @param requestedTypes the object types as passed to DbMetadata.getObjects()
+   * @return true if the list was changed
+   * @see DbMetadata#getObjects(java.lang.String, java.lang.String, java.lang.String, java.lang.String[])
+   *
+   */
+  boolean extendObjectList(WbConnection con, ObjectListDataStore result, String aCatalog, String aSchema, String objects, String[] requestedTypes);
+
+}

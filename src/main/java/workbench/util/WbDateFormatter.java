@@ -1,0 +1,757 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.util;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
+import java.time.temporal.TemporalAccessor;
+import java.time.temporal.TemporalQueries;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import workbench.log.CallerInfo;
+import workbench.log.LogMgr;
+import workbench.resource.Settings;
+
+import workbench.db.exporter.InfinityLiterals;
+
+public class WbDateFormatter
+{
+  private String pattern;
+  private String patternWithoutTZ;
+  private DateTimeFormatter formatter;
+  private DateTimeFormatter formatterWithoutTimeZone;
+
+  // copied from the PostgreSQL driver
+  public static final long DATE_POSITIVE_INFINITY = 9223372036825200000l;
+  public static final long DATE_NEGATIVE_INFINITY = -9223372036832400000l;
+
+  private InfinityLiterals infinityLiterals = InfinityLiterals.PG_LITERALS;
+
+  private boolean illegalDateAsNull;
+  private boolean containsTimeFields;
+
+  private final String timeFields = "ahKkHmsSAnNVzOXxZ";
+  private Locale localeToUse;
+
+  private final Pattern timezonePatterns = Pattern.compile("( ){0,1}[zV]+");
+  private final Pattern offsetPatterns = Pattern.compile("( ){0,1}[XxZO]+");
+
+  // true if the pattern contains an offset pattern (O,x,X,Z)
+  private boolean containsTZOffset;
+
+  // true if the pattern contains a timezone pattern (V,z)
+  private boolean containsTimeZone;
+  private ZoneId defaultZoneId;
+  
+  public WbDateFormatter(String pattern)
+  {
+    applyPattern(pattern, false);
+  }
+
+  public WbDateFormatter(String pattern, Locale locale)
+  {
+    localeToUse = locale;
+    applyPattern(pattern, false);
+  }
+
+  public WbDateFormatter(String pattern, boolean allowVariableLengthFractions)
+  {
+    applyPattern(pattern, allowVariableLengthFractions);
+  }
+
+  public WbDateFormatter()
+  {
+    applyPattern(StringUtil.ISO_DATE_FORMAT);
+  }
+
+  public void setDefaultZoneId(ZoneId defaultId)
+  {
+    this.defaultZoneId = defaultId;
+  }
+
+  public void setLocale(Locale locale)
+  {
+    localeToUse = locale;
+  }
+
+  public void setIllegalDateIsNull(boolean flag)
+  {
+    illegalDateAsNull = flag;
+    if (illegalDateAsNull)
+    {
+      formatter = formatter.withResolverStyle(ResolverStyle.STRICT);
+    }
+    else
+    {
+      formatter = formatter.withResolverStyle(ResolverStyle.SMART);
+    }
+  }
+
+  public void applyPattern(String pattern)
+  {
+    applyPattern(pattern, false);
+  }
+
+  /**
+   * Returns true if the supplied pattern contains a time zone of offset pattern.
+   */
+  public boolean patternContainesTimeZoneInformation()
+  {
+    return containsTimeZone || containsTZOffset;
+  }
+
+  public void applyPattern(String newPattern, boolean allowVariableLengthFraction)
+  {
+    formatter = createFormatter(newPattern, allowVariableLengthFraction);
+    pattern = newPattern;
+    patternWithoutTZ = null;
+    containsTimeFields = checkForTimeFields();
+    formatterWithoutTimeZone = null;
+
+    containsTimeZone = containsTimezonePattern(newPattern);
+    containsTZOffset = containsOffsetPattern(newPattern);
+
+    if (patternContainesTimeZoneInformation())
+    {
+      // create a second formatter without any timezone to be able to support timestamps with and without time zone
+      Matcher m = timezonePatterns.matcher(newPattern);
+      newPattern = m.replaceAll("");
+      m = offsetPatterns.matcher(newPattern);
+      newPattern = m.replaceAll("");
+
+      patternWithoutTZ = newPattern;
+      formatterWithoutTimeZone = createFormatter(newPattern, allowVariableLengthFraction);
+    }
+  }
+
+  public DateTimeFormatter createFormatter(String pattern, boolean allowVariableLengthFraction)
+  {
+    DateTimeFormatterBuilder builder = null;
+
+    if (allowVariableLengthFraction)
+    {
+      Pattern p = Pattern.compile("\\.S{1,6}");
+      Matcher matcher = p.matcher(pattern);
+      ChronoField field = null;
+
+      // Make any millisecond/microsecond/nanosecond definition optional
+      // so that inputs with a variable length of milli/microseconds can be parsed
+      if (matcher.find())
+      {
+        field = ChronoField.MICRO_OF_SECOND;
+      }
+      else
+      {
+        p = Pattern.compile("\\.n{1,9}");
+        matcher = p.matcher(pattern);
+        if (matcher.find())
+        {
+          field = ChronoField.NANO_OF_SECOND;
+        }
+      }
+
+      if (field != null)
+      {
+        int start = matcher.start();
+        int end = matcher.end();
+        String patternStart = pattern.substring(0, start);
+        String patternEnd = pattern.substring(end);
+        builder = new DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(patternStart);
+        int len = end - start;
+        builder.appendFraction(field, 0, len - 1, true);
+        builder.appendPattern(patternEnd);
+      }
+    }
+
+    if (builder == null)
+    {
+      builder = new DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(pattern);
+    }
+
+    Locale l = localeToUse;
+    if (l == null)
+    {
+      l = Locale.getDefault(Locale.Category.FORMAT);
+    }
+    DateTimeFormatter dtf = builder.toFormatter(l).withResolverStyle(ResolverStyle.SMART);
+    return dtf;
+  }
+
+  private boolean containsTimezonePattern(String toCheck)
+  {
+    return timezonePatterns.matcher(toCheck).find();
+  }
+
+  private boolean containsOffsetPattern(String toCheck)
+  {
+    return offsetPatterns.matcher(toCheck).find();
+  }
+
+  private boolean checkForTimeFields()
+  {
+    for (int i=0; i < timeFields.length(); i++)
+    {
+      if (pattern.indexOf(timeFields.charAt(i)) > -1) return true;
+    }
+    return false;
+  }
+
+  public void setInfinityLiterals(InfinityLiterals literals)
+  {
+    this.infinityLiterals = literals;
+  }
+
+  public String formatTime(LocalTime time)
+  {
+    if (time == null) return "";
+
+    return formatter.format(time);
+  }
+
+  public String formatTime(java.sql.Time time)
+  {
+    if (time == null) return "";
+
+    return formatter.format(time.toLocalTime());
+  }
+
+  public String formatUtilDate(java.util.Date date)
+  {
+    if (date == null) return "";
+
+    if (date instanceof java.sql.Date sqlDate)
+    {
+      return formatDate(sqlDate);
+    }
+
+    String result = getInfinityValue(date.getTime());
+    if (result != null)
+    {
+      return result;
+    }
+
+    LocalDateTime ldt = LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault());
+    return formatter.format(ldt);
+  }
+
+  public String formatDate(java.sql.Date date)
+  {
+    if (date == null) return "";
+
+    String result = getInfinityValue(date.getTime());
+    if (result != null)
+    {
+      return result;
+    }
+
+    // If the pattern for a java.sql.Date contains time fields DateTimeFormatter will
+    // throw an exception.
+    // So we convert the java.sql.Date to a java.util.Date as a fallback.
+    // It's unlikely the java.sql.Date instance will have a proper time value,
+    // but at least the date part will be formatted the way the user expects it
+    if (containsTimeFields)
+    {
+      java.util.Date ud = new java.util.Date(date.getTime());
+      LocalDateTime ldt = LocalDateTime.ofInstant(ud.toInstant(), ZoneId.systemDefault());
+      return formatter.format(ldt);
+    }
+    return formatter.format(date.toLocalDate());
+  }
+
+  private String getInfinityValue(long dt)
+  {
+    if (infinityLiterals != null)
+    {
+      if (dt == DATE_POSITIVE_INFINITY)
+      {
+        return infinityLiterals.getPositiveInfinity();
+      }
+      else if (dt == DATE_NEGATIVE_INFINITY)
+      {
+        return infinityLiterals.getNegativeInfinity();
+      }
+    }
+    return null;
+  }
+
+  private String getInfinityFromYear(int year)
+  {
+    if (infinityLiterals != null)
+    {
+      if (year == LocalDate.MAX.getYear())
+      {
+        return infinityLiterals.getPositiveInfinity();
+      }
+      if (year == LocalDate.MIN.getYear())
+      {
+        return infinityLiterals.getNegativeInfinity();
+      }
+    }
+    return null;
+  }
+
+  public String formatDate(java.time.LocalDate ts)
+  {
+    if (ts == null) return "";
+
+    String result = getInfinityFromYear(ts.getYear());
+    if (result != null)
+    {
+      return result;
+    }
+
+    if (formatterWithoutTimeZone != null)
+    {
+      return formatterWithoutTimeZone.format(ts);
+    }
+    return formatter.format(ts);
+  }
+
+  public String formatTimestamp(java.sql.Timestamp ts)
+  {
+    if (ts == null) return "";
+
+    String result = getInfinityValue(ts.getTime());
+    if (result != null)
+    {
+      return result;
+    }
+    LocalDateTime ldt = ts.toLocalDateTime();
+
+    if (formatterWithoutTimeZone != null)
+    {
+      return formatterWithoutTimeZone.format(ldt);
+    }
+    return formatter.format(ldt);
+  }
+
+  public String formatTimestamp(java.time.LocalDateTime ts)
+  {
+    if (ts == null) return "";
+
+    String result = getInfinityFromYear(ts.getYear());
+    if (result != null)
+    {
+      return result;
+    }
+
+    if (formatterWithoutTimeZone != null)
+    {
+      return formatterWithoutTimeZone.format(ts);
+    }
+    return formatter.format(ts);
+  }
+
+  public String formatTimestamp(java.time.ZonedDateTime ts)
+  {
+    if (ts == null) return "";
+
+    String result = getInfinityFromYear(ts.getYear());
+    if (result != null)
+    {
+      return result;
+    }
+
+    return formatter.format(ts);
+  }
+
+  public String formatTimestamp(java.time.OffsetDateTime ts)
+  {
+    if (ts == null) return "";
+
+    if (infinityLiterals != null)
+    {
+      if (ts.equals(OffsetDateTime.MAX))
+      {
+        return infinityLiterals.getPositiveInfinity();
+      }
+      if (ts.equals(OffsetDateTime.MIN))
+      {
+        return infinityLiterals.getNegativeInfinity();
+      }
+    }
+    return formatter.format(ts);
+  }
+
+  public static boolean isTimestampValue(Object value)
+  {
+    return value instanceof java.sql.Timestamp ||
+           value instanceof LocalDateTime ||
+           value instanceof OffsetDateTime ||
+           value instanceof ZonedDateTime;
+  }
+
+  public static boolean isTimestampTZValue(Object value)
+  {
+    return value instanceof OffsetDateTime ||
+           value instanceof ZonedDateTime;
+  }
+
+  public static boolean isDateValue(Object value)
+  {
+    return value instanceof java.sql.Date ||
+           value instanceof LocalDate ||
+           value instanceof java.util.Date;
+  }
+  public static boolean isTimeValue(Object value)
+  {
+    return value instanceof java.sql.Time ||
+           value instanceof LocalTime;
+  }
+
+  public static boolean isDateTimeValue(Object value)
+  {
+    return isTimestampValue(value) || isDateValue(value) || isTimeValue(value);
+  }
+
+  public String formatDateTimeValue(Object value)
+  {
+    if (value == null) return "";
+
+    // this test MUST be before the test for java.util.Date!
+    if (value instanceof java.sql.Timestamp timestamp)
+    {
+      return formatTimestamp(timestamp);
+    }
+
+    if (value instanceof LocalDateTime ldt)
+    {
+      return formatTimestamp(ldt);
+    }
+
+    if (value instanceof OffsetDateTime odt)
+    {
+      return formatTimestamp(odt);
+    }
+
+    if (value instanceof ZonedDateTime zdt)
+    {
+      return formatTimestamp(zdt);
+    }
+
+    if (value instanceof LocalTime lt)
+    {
+      return formatTime(lt);
+    }
+
+    if (value instanceof LocalDate ld)
+    {
+      return formatDate(ld);
+    }
+
+    if (value instanceof java.sql.Time sqlTime)
+    {
+      return formatTime(sqlTime);
+    }
+
+    // this test MUST be before the test for java.util.Date!
+    if (value instanceof java.sql.Date sqlDate)
+    {
+      return formatDate(sqlDate);
+    }
+
+    if (value instanceof java.util.Date utilDate)
+    {
+      return formatUtilDate(utilDate);
+    }
+
+    // shouldn't happen
+    LogMgr.logError(new CallerInfo(){}, "formatDateTimeValue() called with an instance that is not a date/time value. " +
+      "Class: [" + value.getClass().getName() + "], Value: " + value, new Exception("Backtrace"));
+    return value.toString();
+  }
+
+  public LocalTime parseTimeQuietly(String source)
+  {
+    try
+    {
+      return parseTime(source);
+    }
+    catch (DateTimeParseException ex)
+    {
+      return null;
+    }
+  }
+
+  public LocalTime parseTime(String source)
+    throws DateTimeParseException
+  {
+    return LocalTime.parse(source, formatter);
+  }
+
+  public LocalDate parseDateQuietly(String source)
+  {
+    source = StringUtil.trimToNull(source);
+    if (source == null) return null;
+
+    try
+    {
+      return parseDate(source);
+    }
+    catch (DateTimeParseException ex)
+    {
+      return null;
+    }
+  }
+
+  public LocalDate parseDate(String source)
+    throws DateTimeParseException
+  {
+    source = StringUtil.trimToNull(source);
+    if (source == null) return null;
+
+    if (infinityLiterals != null)
+    {
+      if (source.equalsIgnoreCase(infinityLiterals.getPositiveInfinity()))
+      {
+        return LocalDate.MAX;
+      }
+      if (source.equalsIgnoreCase(infinityLiterals.getNegativeInfinity()))
+      {
+        return LocalDate.MIN;
+      }
+    }
+
+    try
+    {
+      LocalDate ld = LocalDate.parse(source, formatter);
+      return ld;
+    }
+    catch (DateTimeParseException ex)
+    {
+      if (illegalDateAsNull) return null;
+      throw ex;
+    }
+  }
+
+  public LocalDateTime parseLocalDateTimeQuietly(String source)
+  {
+    try
+    {
+      return parseLocalDateTime(source);
+    }
+    catch (DateTimeParseException ex)
+    {
+      return null;
+    }
+  }
+
+  public java.time.temporal.Temporal parseTimestampTZ(String source)
+    throws DateTimeParseException
+  {
+    if (source == null) return null;
+
+    if (!containsTimeFields)
+    {
+      // a format mask that does not include time values cannot be parsed using ZonedDateTime
+      // it must be done through LocalDate
+      LocalDate ld = LocalDate.parse(source, formatter);
+      return java.time.ZonedDateTime.of(ld, LocalTime.MIDNIGHT, ZoneId.systemDefault());
+    }
+
+    if (infinityLiterals != null)
+    {
+      if (source.trim().equalsIgnoreCase(infinityLiterals.getPositiveInfinity()))
+      {
+        return java.time.ZonedDateTime.of(LocalDateTime.MAX, ZoneId.of(ZoneOffset.UTC.getId()));
+      }
+
+      if (source.trim().equalsIgnoreCase(infinityLiterals.getNegativeInfinity()))
+      {
+        return java.time.ZonedDateTime.of(LocalDateTime.MIN, ZoneId.of(ZoneOffset.UTC.getId()));
+      }
+    }
+
+    try
+    {
+      // Using the TemporalAccessor is more robust then parsing the string directly
+      // Using this, we can detect if parts are missing. This also seems to be a lot
+      // faster then using formatter.parseBest();
+      TemporalAccessor acc = formatter.parse(source);
+      ZoneId zoneId = TemporalQueries.zoneId().queryFrom(acc);
+      ZoneOffset offset = TemporalQueries.offset().queryFrom(acc);
+      LocalDate ld = TemporalQueries.localDate().queryFrom(acc);
+      LocalTime lt = TemporalQueries.localTime().queryFrom(acc);
+
+      if (zoneId != null)
+      {
+        return ZonedDateTime.of(ld, lt, zoneId);
+      }
+      if (offset != null)
+      {
+        return OffsetDateTime.of(ld, lt, offset);
+      }
+      if (defaultZoneId instanceof ZoneOffset zo)
+      {
+        return OffsetDateTime.of(ld, lt, zo);
+      }
+      else if (defaultZoneId != null)
+      {
+        return ZonedDateTime.of(ld, lt, defaultZoneId);
+      }
+      return LocalDateTime.of(ld, lt);
+    }
+    catch (DateTimeParseException ex)
+    {
+      if (illegalDateAsNull) return null;
+      throw ex;
+    }
+  }
+
+  public java.sql.Timestamp parseTimestamp(String source)
+    throws DateTimeParseException
+  {
+    return java.sql.Timestamp.valueOf(parseLocalDateTime(source));
+  }
+
+  public java.time.LocalDateTime parseLocalDateTime(String source)
+    throws DateTimeParseException
+  {
+    if (source == null) return null;
+
+    if (!containsTimeFields)
+    {
+      // a format mask that does not include time values cannot be parsed using LocalDateTime
+      // it must be done through LocalDate
+      java.time.LocalDate dt = parseDate(source);
+      return java.time.LocalDateTime.of(dt, LocalTime.of(0, 0));
+    }
+
+    if (infinityLiterals != null)
+    {
+      if (source.trim().equalsIgnoreCase(infinityLiterals.getPositiveInfinity()))
+      {
+        java.sql.Timestamp sql = new java.sql.Timestamp(DATE_POSITIVE_INFINITY);
+        return sql.toLocalDateTime();
+      }
+
+      if (source.trim().equalsIgnoreCase(infinityLiterals.getNegativeInfinity()))
+      {
+        java.sql.Timestamp sql = new java.sql.Timestamp(DATE_NEGATIVE_INFINITY);
+        return sql.toLocalDateTime();
+      }
+    }
+
+    try
+    {
+      LocalDateTime ldt = LocalDateTime.parse(source, formatter);
+      return ldt;
+    }
+    catch (DateTimeParseException ex)
+    {
+      if (illegalDateAsNull) return null;
+      throw ex;
+    }
+  }
+
+  public String getPatternWithoutTimeZone()
+  {
+    if (this.patternWithoutTZ != null)
+    {
+      return this.patternWithoutTZ;
+    }
+    return toPattern();
+  }
+
+  public String toPattern()
+  {
+    return pattern;
+  }
+
+  public static String getDisplayValue(Object value)
+  {
+    if (value == null) return "";
+
+    if (value instanceof java.sql.Date date)
+    {
+      String format = Settings.getInstance().getDefaultDateFormat();
+      WbDateFormatter formatter = new WbDateFormatter(format);
+      return formatter.formatDate(date);
+    }
+
+    if (value instanceof java.sql.Timestamp timestamp)
+    {
+      String format = Settings.getInstance().getDefaultTimestampFormat();
+      WbDateFormatter formatter = new WbDateFormatter(format);
+      return formatter.formatTimestamp(timestamp);
+    }
+
+    if (value instanceof ZonedDateTime zonedDateTime)
+    {
+      String format = Settings.getInstance().getDefaultTimestampFormat();
+      WbDateFormatter formatter = new WbDateFormatter(format);
+      return formatter.formatTimestamp(zonedDateTime);
+    }
+
+    if (value instanceof OffsetDateTime offsetDateTime)
+    {
+      String format = Settings.getInstance().getDefaultTimestampFormat();
+      WbDateFormatter formatter = new WbDateFormatter(format);
+      return formatter.formatTimestamp(offsetDateTime);
+    }
+
+    if (value instanceof LocalDate localDate)
+    {
+      String format = Settings.getInstance().getDefaultDateFormat();
+      WbDateFormatter formatter = new WbDateFormatter(format);
+      return formatter.formatDate(localDate);
+    }
+
+    if (value instanceof LocalDateTime localDateTime)
+    {
+      String format = Settings.getInstance().getDefaultTimestampFormat();
+      WbDateFormatter formatter = new WbDateFormatter(format);
+      return formatter.formatTimestamp(localDateTime);
+    }
+
+    if (value instanceof java.util.Date date)
+    {
+      long time = date.getTime();
+      if (time == DATE_POSITIVE_INFINITY)
+      {
+        return InfinityLiterals.PG_POSITIVE_LITERAL;
+      }
+      if (time == WbDateFormatter.DATE_NEGATIVE_INFINITY)
+      {
+        return InfinityLiterals.PG_NEGATIVE_LITERAL;
+      }
+    }
+    return value.toString();
+  }
+
+  public static ZoneOffset getSystemDefaultOffset()
+  {
+    Instant instant = Instant.now();
+    ZoneId systemZone = ZoneId.systemDefault();
+    return systemZone.getRules().getOffset(instant);
+  }
+
+}

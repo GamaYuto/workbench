@@ -1,0 +1,160 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.dbms.firebird;
+
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Collection;
+import java.util.List;
+
+import workbench.log.CallerInfo;
+import workbench.log.LogMgr;
+
+import workbench.db.DbMetadata;
+import workbench.db.IndexColumn;
+import workbench.db.IndexDefinition;
+import workbench.db.JdbcIndexReader;
+import workbench.db.JdbcUtils;
+import workbench.db.ReaderFactory;
+import workbench.db.ResultResource;
+import workbench.db.TableIdentifier;
+import workbench.db.WbConnection;
+
+/**
+ * A class to retrieve the index information for Firebird 2.5 and later.
+ *
+ * The Firebird driver does not return information about function based indexes correctly.
+ *
+ * This class will not work with earlier Firebird releases and should not be instantiated for them.
+ *
+ * @see ReaderFactory#getIndexReader(workbench.db.DbMetadata)
+ */
+public class FirebirdIndexReader
+  extends JdbcIndexReader
+{
+  // This is the statement from the Jaybird driver, enhanced to support function based indexes.
+  private static final String GET_INDEX_INFO =
+    """
+    SELECT NULL as TABLE_CAT,
+           NULL as TABLE_SCHEM,
+           trim(ind.RDB$RELATION_NAME) AS TABLE_NAME,
+           case
+               when ind.RDB$UNIQUE_FLAG is null then 1
+               when ind.RDB$UNIQUE_FLAG = 1 then 0
+               else 1
+            end AS NON_UNIQUE,
+           NULL as INDEX_QUALIFIER,
+           trim(ind.RDB$INDEX_NAME) as INDEX_NAME,
+           NULL as "TYPE",
+           coalesce(ise.rdb$field_position,0) +1 as ORDINAL_POSITION,
+           trim(coalesce(ise.rdb$field_name, 'COMPUTED BY '|| ind.rdb$expression_source)) as COLUMN_NAME,
+           case
+               when ind.RDB$INDEX_TYPE = 1 then 'D'
+               else 'A'
+            end as ASC_OR_DESC,
+           0 as CARDINALITY,
+           0 as "PAGES",
+           null as FILTER_CONDITION,
+           ind.RDB$FOREIGN_KEY
+    FROM rdb$indices ind
+     LEFT JOIN rdb$index_segments ise ON ind.rdb$index_name = ise.rdb$index_name
+    WHERE ind.rdb$relation_name = ?
+    ORDER BY 4, 6, 8
+    """;
+
+  public FirebirdIndexReader(DbMetadata meta)
+  {
+    super(meta);
+  }
+
+  @Override
+  public ResultResource getIndexInfo(TableIdentifier table, boolean unique)
+    throws SQLException
+  {
+    WbConnection con = this.metaData.getWbConnection();
+    String query = getSQL();
+
+    LogMgr.logMetadataSql(new CallerInfo(){}, "index info", query, table.getTableName());
+
+    PreparedStatement pstmt = con.getSqlConnection().prepareStatement(query);
+    pstmt.setString(1, table.getRawTableName());
+    ResultSet rs = pstmt.executeQuery();
+    return new ResultResource(pstmt, rs);
+  }
+
+  private String getSQL()
+  {
+    if (JdbcUtils.hasMinimumServerVersion(this.metaData.getWbConnection(), "5.0"))
+    {
+      return GET_INDEX_INFO.replace("null as FILTER_CONDITION", "ind.RDB$CONDITION_SOURCE as FILTER_CONDITION");
+    }
+    return GET_INDEX_INFO;
+  }
+
+  @Override
+  public void processIndexList(Collection<IndexDefinition> indexList)
+  {
+    for (IndexDefinition index : indexList)
+    {
+      List<IndexColumn> columns = index.getColumns();
+      String dir = null;
+      String computed = null;
+      for (IndexColumn col : columns)
+      {
+        if (dir == null)
+        {
+          dir = col.getDirection();
+        }
+        col.setDirection(null);
+        if (col.getColumn().startsWith("COMPUTED") && computed == null)
+        {
+          computed = col.getColumn();
+        }
+      }
+      index.setDirection(dir);
+      index.setIndexExpression(computed);
+    }
+    for (IndexDefinition idx : indexList)
+    {
+      if (idx.isUnique() && idx.getName().startsWith("RDB$PRIM"))
+      {
+        idx.setPrimaryKeyIndex(true);
+      }
+    }
+  }
+
+  @Override
+  protected String quoteIndexColumn(String colName)
+  {
+    if (colName.startsWith("COMPUTED")) return colName;
+    return super.quoteIndexColumn(colName);
+  }
+
+  @Override
+  protected void processIndexResultRow(ResultSet rs, IndexDefinition index, TableIdentifier tbl)
+    throws SQLException
+  {
+    String pk = rs.getString("RDB$FOREIGN_KEY");
+    if (pk != null)
+    {
+      index.setAutoGenerated(true);
+    }
+  }
+
+}

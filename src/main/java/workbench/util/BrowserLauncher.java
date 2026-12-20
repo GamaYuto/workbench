@@ -1,0 +1,221 @@
+/*
+ * This file is part of SQL Workbench/J, https://www.sql-workbench.eu
+ *
+ * Copyright 2002-2026 Thomas Kellerer
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package workbench.util;
+
+import java.awt.Desktop;
+import java.awt.Desktop.Action;
+import java.io.File;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URLEncoder;
+import java.util.Optional;
+
+import workbench.log.CallerInfo;
+import workbench.log.LogMgr;
+import workbench.resource.GuiSettings;
+import workbench.resource.ResourceMgr;
+
+import workbench.db.ConnectionInfoBuilder;
+import workbench.db.WbConnection;
+
+import workbench.gui.WbSwingUtilities;
+
+import workbench.util.function.WbConsumer;
+
+/**
+ * Some utility functions for the Desktop class.
+ *
+ * @author Andreas Krist
+ */
+public class BrowserLauncher
+{
+  public static void openEmail(final String email, final WbConnection currentConnection)
+  {
+    final WbConsumer<URI> uriConsumer;
+    final Optional<Desktop> desktopOpt = getDesktop(Action.MAIL);
+    if (desktopOpt.isPresent())
+    {
+      uriConsumer = desktopOpt.get()::mail;
+    }
+    else if (PlatformHelper.isLinux())
+    {
+      uriConsumer = BrowserLauncher::xdgOpenUrl;
+    }
+    else
+    {
+      uriConsumer = null;
+      LogMgr.logError(new CallerInfo(){}, "Desktop not supported!", null);
+      WbSwingUtilities.showErrorMessage("Desktop not supported by your Java version");
+    }
+
+    if (uriConsumer == null)
+    {
+      return;
+    }
+
+    WbThread.startVirtualThread("OpenBrowser", () ->
+    {
+      try
+      {
+        String subject = urlEncode("SQL Workbench/J (Build " + ResourceMgr.getBuildNumber() + ") - feedback");
+        String body = ResourceMgr.getFormattedString("TxtFeedbackMail", LogMgr.getLogfile().getFullPath());
+        body += "\n\nSQL Workbench/J " + ResourceMgr.getBuildInfo();
+        body += "\n" + ResourceMgr.getFullJavaInfo();
+        long maxMem = MemoryWatcher.MAX_MEMORY / (1024 * 1024);
+        body += "\n" + ResourceMgr.getOSInfo() + ", max. memory=" + maxMem + "MB";
+
+        if (currentConnection != null)
+        {
+          ConnectionInfoBuilder builder = new ConnectionInfoBuilder();
+          String info = builder.getPlainTextDisplay(currentConnection, 5);
+          if (StringUtil.isNotEmpty(info))
+          {
+            String msg = ResourceMgr.getFormattedString("TxtFeedbackMailConInfo", info);
+            body += "\n\n" + msg;
+          }
+        }
+        body = urlEncode(body);
+        URI uri = new URI("mailto:" + email + "?subject=" + subject + "&body=" + body);
+        uriConsumer.accept(uri);
+      }
+      catch (Exception e)
+      {
+        LogMgr.logError(new CallerInfo(){}, "Could not open email program", e);
+        WbSwingUtilities.showErrorMessage(ExceptionUtil.getDisplay(e));
+      }
+    });
+  }
+
+  private static String urlEncode(String str)
+    throws Exception
+  {
+    return URLEncoder.encode(str, "UTF-8").replace("+", "%20");
+  }
+
+  public static void openURL(String url)
+  {
+    try
+    {
+      openURL(new URI(url));
+    }
+    catch (URISyntaxException ex)
+    {
+      LogMgr.logError(new CallerInfo() {}, "Invalid URL: " + url, ex);
+    }
+  }
+
+  private static Optional<Desktop> getDesktop(Action action)
+  {
+    boolean supported = Desktop.isDesktopSupported();
+    if (supported)
+    {
+      Desktop desktop = Desktop.getDesktop();
+      if (desktop != null && desktop.isSupported(action))
+      {
+        return Optional.of(desktop);
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Opens the given <code>url</code> on linux using xdg-open.
+   *
+   * @param url
+   *
+   * @throws IOException
+   */
+  private static void xdgOpenUrl(URI url)
+    throws IOException
+  {
+    Runtime.getRuntime().exec(new String[] {"xdg-open", url.toString()});
+  }
+
+  public static void openURL(final URI url)
+  {
+    String urlString = url.toString();
+
+    if (urlString.indexOf('#') > -1 && GuiSettings.useHTMLRedirectForAnchor())
+    {
+      try
+      {
+        File tmpfile = File.createTempFile("sqlwb_show_help", ".html");
+        tmpfile.deleteOnExit();
+
+        String redirect =
+          "<html><head>\n" +
+          "<meta http-equiv=\"refresh\" content=\"0;url=" + urlString + "\"/>\n" +
+          "</head></html>";
+
+        FileUtil.writeString(tmpfile, redirect, "UTF-8", false);
+        URI realURI = tmpfile.toURI();
+        LogMgr.logDebug(new CallerInfo(){}, "Redirecting to an anchor using intermediate URL: " + realURI.toString());
+      }
+      catch (IOException ex)
+      {
+        LogMgr.logError(new CallerInfo(){}, "Could not redirect using an intermediate URL", ex);
+      }
+    }
+
+    final Optional<Desktop> optDesktop = getDesktop(Action.BROWSE);
+    final WbConsumer<URI> uriConsumer;
+
+    if (optDesktop.isPresent())
+    {
+      uriConsumer = optDesktop.get()::browse;
+    }
+    else if (PlatformHelper.isLinux())
+    {
+      uriConsumer = BrowserLauncher::xdgOpenUrl;
+    }
+    else
+    {
+      uriConsumer = null;
+      LogMgr.logError(new CallerInfo(){}, "Desktop or Plattform not supported!", null);
+      WbSwingUtilities.showErrorMessage("Starting the browser is not supported by your Java installation");
+    }
+
+    if (uriConsumer == null)
+    {
+      return;
+    }
+
+    try
+    {
+      WbThread.startVirtualThread("OpenBrowser", () ->
+      {
+        try
+        {
+          LogMgr.logDebug(new CallerInfo(){}, "Opening URL: " + url.toString());
+          uriConsumer.accept(url);
+        }
+        catch (Exception e)
+        {
+          LogMgr.logError(new CallerInfo(){}, "Error starting browser", e);
+          WbSwingUtilities.showErrorMessage(ExceptionUtil.getDisplay(e));
+        }
+      });
+    }
+    catch (Exception e)
+    {
+      LogMgr.logError(new CallerInfo(){}, "Error starting browser", e);
+      WbSwingUtilities.showErrorMessage(ExceptionUtil.getDisplay(e));
+    }
+  }
+}
