@@ -21,6 +21,7 @@ import java.awt.BorderLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
@@ -67,6 +68,10 @@ public class SettingsPanel
   extends JPanel
   implements ActionListener, ListSelectionListener, WindowListener, ValidatingComponent, QuickFilter, KeyListener
 {
+  // The minimum size for the initial size of the dialog (if no size has been saved yet)
+  private static final int MIN_DIALOG_WIDTH = 700;
+  private static final int MIN_DIALOG_HEIGHT = 500;
+
   private JButton cancelButton;
   private JButton helpButton;
   private WbSplitPane content;
@@ -280,15 +285,17 @@ public class SettingsPanel
 
       // the "Data Display" page is the highest page
       pageList.setSelectedIndex(11);
+      showPageForSizing(11);
       dialog.pack();
       int h = dialog.getSize().height;
 
       // the "Editor Colors" page is the widest page
       pageList.setSelectedIndex(2);
+      showPageForSizing(2);
       dialog.pack();
       int w = dialog.getSize().width;
 
-      dialog.setSize((int)(w * 1.03),(int)(h * 1.03));
+      dialog.setSize(limitToScreen((int)(w * 1.03), MIN_DIALOG_WIDTH, true), limitToScreen((int)(h * 1.03), MIN_DIALOG_HEIGHT, false));
       pageList.addListSelectionListener(this);
     }
 
@@ -302,6 +309,42 @@ public class SettingsPanel
     pageList.setSelectedIndex(0);
     WbSwingUtilities.requestFocus(pageList);
     dialog.setVisible(true);
+  }
+
+  /**
+   * Put the page into the split pane without notifying the selection listener.
+   *
+   * The listener is removed while the initial size is calculated, so the page has to be displayed
+   * manually. Otherwise only the (small) list of pages would be measured and the dialog
+   * would be far too small.
+   */
+  private void showPageForSizing(int index)
+  {
+    if (index < 0 || index >= listModel.getSize()) return;
+    JPanel panel = listModel.getElementAt(index).getPanel();
+    int divider = content.getDividerLocation();
+    content.setRightComponent(panel);
+    content.setDividerLocation(divider);
+  }
+
+  /**
+   * Make sure the initial size of the dialog is neither too small nor larger than the screen.
+   */
+  private int limitToScreen(int size, int minimum, boolean horizontal)
+  {
+    Rectangle screen = null;
+    if (dialog != null && dialog.getGraphicsConfiguration() != null)
+    {
+      screen = dialog.getGraphicsConfiguration().getBounds();
+    }
+    int max = Integer.MAX_VALUE;
+    if (screen != null)
+    {
+      max = horizontal ? screen.width : screen.height;
+      // leave some room for the task bar and the window decorations
+      max = (int)(max * 0.95);
+    }
+    return Math.min(Math.max(size, minimum), max);
   }
 
   private void closeWindow()
