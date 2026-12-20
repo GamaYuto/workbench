@@ -367,6 +367,9 @@ public class ExportFileDialog
       case MARKDOWN:
         exporter.setOutputType(ExportType.MARKDOWN);
         break;
+      case PARQUET:
+        exporter.setOutputType(ExportType.PARQUET);
+        break;
       default:
         exporter.setTextOptions(this.getTextOptions());
         LogMgr.logWarning(new CallerInfo(){}, "Unknown file type selected", null);

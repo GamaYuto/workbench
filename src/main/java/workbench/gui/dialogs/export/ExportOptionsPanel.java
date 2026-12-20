@@ -109,6 +109,7 @@ public class ExportOptionsPanel
   private String settingsKey = "export";
 
   private final String ODS_ITEM = ResourceMgr.getString("TxtOdsName");
+  private final String PARQUET_ITEM = "Parquet";
   private final String XLS_ITEM = ResourceMgr.getString("TxtXlsName");
   private final String FORMATTED_TEXT_ITEM = ResourceMgr.getString("LblCopyFormatedTxt");
   private final String DBUNIT_XML = "DBUnit XML";
@@ -150,6 +151,7 @@ public class ExportOptionsPanel
     typeSelector.addItem("Markdown");
     if (!forClipboard)
     {
+      typeSelector.addItem(PARQUET_ITEM);
       typeSelector.addItem(ODS_ITEM);
     }
     typeSelector.addItem("HTML");
@@ -633,6 +635,9 @@ public class ExportOptionsPanel
       case MARKDOWN:
         setTypeMarkdown();
         break;
+      case PARQUET:
+        setTypeParquet();
+        break;
       case XLSM:
         setTypeXlsM();
         break;
@@ -719,6 +724,12 @@ public class ExportOptionsPanel
   {
     showEmptyOptions();
     if (picker != null) this.picker.setFileFilter(ExtensionFileFilter.getMarkdownFileFilter());
+  }
+
+  private void showParquetOption()
+  {
+    showEmptyOptions();
+    if (picker != null) this.picker.setFileFilter(ExtensionFileFilter.getParquetFileFilter());
   }
 
   private void showHtmlOptions()
@@ -809,6 +820,13 @@ public class ExportOptionsPanel
     showMarkdownOption();
     this.currentType = ExportType.MARKDOWN;
     typeSelector.setSelectedItem("Markdown");
+  }
+
+  public void setTypeParquet()
+  {
+    showParquetOption();
+    this.currentType = ExportType.PARQUET;
+    typeSelector.setSelectedItem(PARQUET_ITEM);
   }
 
   public void setTypeXlsM()
@@ -940,6 +958,11 @@ public class ExportOptionsPanel
       {
         type = ExportType.MARKDOWN;
         showMarkdownOption();
+      }
+      else if ("parquet".equalsIgnoreCase(itemValue))
+      {
+        type = ExportType.PARQUET;
+        showParquetOption();
       }
       else if (item == FORMATTED_TEXT_ITEM)
       {

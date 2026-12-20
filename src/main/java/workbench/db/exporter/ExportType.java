@@ -35,7 +35,8 @@ public enum ExportType
   JSON("JSON"),
   FORMATTED_TEXT("Formatted text"),
   DBUNIT_XML("DBUnit XML"),
-  MARKDOWN("Markdown");
+  MARKDOWN("Markdown"),
+  PARQUET("Parquet");
 
   private final String display;
 
@@ -90,6 +91,7 @@ public enum ExportType
     if (code.equals("10")) return FORMATTED_TEXT;
     if (code.equals("11")) return DBUNIT_XML;
     if (code.equals("12")) return MARKDOWN;
+    if (code.equals("13")) return PARQUET;
 
     return null;
   }
@@ -138,6 +140,9 @@ public enum ExportType
 
       case MARKDOWN:
         return ".md";
+
+      case PARQUET:
+        return ".parquet";
     }
     return null;
   }
@@ -185,6 +190,9 @@ public enum ExportType
 
       case MARKDOWN:
         return "12";
+
+      case PARQUET:
+        return "13";
 
     }
     return null;

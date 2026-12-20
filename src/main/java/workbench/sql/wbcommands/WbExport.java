@@ -45,6 +45,7 @@ import workbench.db.exporter.ErrorDataStore;
 import workbench.db.exporter.ExportDataModifier;
 import workbench.db.exporter.ExportType;
 import workbench.db.exporter.InfinityLiterals;
+import workbench.db.exporter.ParquetRowDataConverter;
 import workbench.db.exporter.PoiHelper;
 import workbench.db.exporter.WrongFormatFileException;
 
@@ -173,7 +174,7 @@ public class WbExport
   private boolean showProgress = true;
   private int progressInterval = 1;
 
-  private final String exportTypes = "text,xml,sql,sqlinsert,sqlupdate,sqldeleteinsert,sqlmerge,sqldelete,ods,xlsm,html,xlsx,xls,json,markdown";
+  private final String exportTypes = "text,xml,sql,sqlinsert,sqlupdate,sqldeleteinsert,sqlmerge,sqldelete,ods,xlsm,html,xlsx,xls,json,markdown,parquet";
 
   public WbExport()
   {
@@ -431,6 +432,20 @@ public class WbExport
       result.addMessageNewLine();
       result.addMessageByKey("ErrExportUseXLSM");
       return result;
+    }
+
+    if ("parquet".equalsIgnoreCase(type))
+    {
+      if (!ParquetRowDataConverter.isDriverAvailable())
+      {
+        result.addErrorMessageByKey("ErrNoParquet");
+        return result;
+      }
+      if (cmdLine.getBoolean(ARG_APPEND, false))
+      {
+        result.addErrorMessageByKey("ErrExportParquetAppend");
+        return result;
+      }
     }
 
     if (!isTypeValid(type))
@@ -843,6 +858,10 @@ public class WbExport
         // Markdown files are normally UTF-8 encoded
         this.exporter.setEncoding("UTF-8");
       }
+    }
+    else if ("parquet".equals(type))
+    {
+      defaultExtension = ".parquet";
     }
     else
     {
@@ -1534,6 +1553,7 @@ public class WbExport
     if (fname.endsWith(".json")) return "json";
     if (fname.endsWith(".md")) return "markdown";
     if (fname.endsWith(".markdown")) return "markdown";
+    if (fname.endsWith(".parquet")) return "parquet";
     return null;
   }
 

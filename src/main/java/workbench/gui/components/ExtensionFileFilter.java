@@ -56,6 +56,7 @@ public class ExtensionFileFilter
   public static final String ODS_EXT = "ods";
   public static final String JSON_EXT = "json";
   public static final String MARKDOWN_EXT = "md";
+  public static final String PARQUET_EXT = "parquet";
   public static final String PROPERTIES_EXT = "properties";
 
   private boolean ignoreCase = true;
@@ -225,6 +226,11 @@ public class ExtensionFileFilter
   public static FileFilter getMarkdownFileFilter()
   {
     return getFileFilter("TxtFileFilterMarkdown", ExportType.MARKDOWN, MARKDOWN_EXT, "markdown");
+  }
+
+  public static FileFilter getParquetFileFilter()
+  {
+    return getFileFilter("TxtFileFilterParquet", ExportType.PARQUET, PARQUET_EXT);
   }
 
   public static FileFilter getDirectoryFileFilter()

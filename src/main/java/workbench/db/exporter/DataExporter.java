@@ -1189,6 +1189,9 @@ public class DataExporter
       case MARKDOWN:
         this.exportWriter = new MarkdownExportWriter(this);
         break;
+      case PARQUET:
+        this.exportWriter = new ParquetExportWriter(this);
+        break;
     }
   }
 

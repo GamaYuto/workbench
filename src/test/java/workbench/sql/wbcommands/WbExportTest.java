@@ -106,6 +106,7 @@ public class WbExportTest
     assertTrue(exp.isTypeValid("ods"));
     assertTrue(exp.isTypeValid("markdown"));
     assertTrue(exp.isTypeValid("MARKDOWN"));
+    assertTrue(exp.isTypeValid("parquet"));
     assertFalse(exp.isTypeValid("calc"));
     assertFalse(exp.isTypeValid("excel"));
     assertFalse(exp.isTypeValid("odt"));
@@ -1443,6 +1444,40 @@ public class WbExportTest
     assertEquals("| ---: | :--- | :--- |", lines.get(1));
     assertEquals("| 1 | n/a | LastName1 |", lines.get(2));
     assertEquals("| 2 | a\\|b | LastName2 |", lines.get(3));
+  }
+
+  @Test
+  public void testParquetExport()
+    throws Exception
+  {
+    WbFile f = new WbFile(util.getBaseDir(), "person.parquet");
+    StatementRunnerResult result = exportCmd.execute(
+      "wbexport -file='" + f.getFullPath() + "' " +
+      "-type=parquet " +
+      "-sourcetable=junit_test");
+    assertTrue(result.isSuccess(), "Export failed: " + result.getMessages().toString());
+    assertTrue(f.exists());
+    assertTrue(f.length() > 0);
+  }
+
+  @Test
+  public void testParquetTypeFromFilename()
+    throws Exception
+  {
+    WbFile f = new WbFile(util.getBaseDir(), "junit_test.parquet");
+    StatementRunnerResult result = exportCmd.execute("wbexport -file='" + f.getFullPath() + "' -sourcetable=junit_test");
+    assertTrue(result.isSuccess(), "Export failed: " + result.getMessages().toString());
+    assertTrue(f.exists());
+  }
+
+  @Test
+  public void testParquetDoesNotSupportAppend()
+    throws Exception
+  {
+    WbFile f = new WbFile(util.getBaseDir(), "append.parquet");
+    StatementRunnerResult result = exportCmd.execute("wbexport -file='" + f.getFullPath() + "' -type=parquet -append=true -sourcetable=junit_test");
+    assertFalse(result.isSuccess());
+    assertFalse(f.exists());
   }
 
   @Test
