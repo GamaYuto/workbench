@@ -104,6 +104,8 @@ public class WbExportTest
     assertTrue(exp.isTypeValid("SQLDeleteInsert"));
     assertTrue(exp.isTypeValid("xlsx"));
     assertTrue(exp.isTypeValid("ods"));
+    assertTrue(exp.isTypeValid("markdown"));
+    assertTrue(exp.isTypeValid("MARKDOWN"));
     assertFalse(exp.isTypeValid("calc"));
     assertFalse(exp.isTypeValid("excel"));
     assertFalse(exp.isTypeValid("odt"));
@@ -1414,6 +1416,47 @@ public class WbExportTest
     {
       util.emptyBaseDirectory();
     }
+  }
+
+  @Test
+  public void testMarkdownExport()
+    throws Exception
+  {
+    WbFile f = new WbFile(util.getBaseDir(), "person.md");
+    TestUtil.executeScript(connection,
+      "update person set firstname = null where nr = 1;\n" +
+      "update person set firstname = 'a|b' where nr = 2;\n" +
+      "delete from person where nr not in (1,2);\n" +
+      "commit;");
+
+    StatementRunnerResult result = exportCmd.execute(
+      "wbexport -file='" + f.getFullPath() + "' " +
+      "-type=markdown " +
+      "-sourcetable=person " +
+      "-nullString='n/a'");
+    assertTrue(result.isSuccess(), "Export failed: " + result.getMessages().toString());
+
+    BufferedReader in = new BufferedReader(new FileReader(f));
+    List<String> lines = FileUtil.getLines(in);
+    assertEquals(4, lines.size());
+    assertEquals("| NR | FIRSTNAME | LASTNAME |", lines.get(0));
+    assertEquals("| ---: | :--- | :--- |", lines.get(1));
+    assertEquals("| 1 | n/a | LastName1 |", lines.get(2));
+    assertEquals("| 2 | a\\|b | LastName2 |", lines.get(3));
+  }
+
+  @Test
+  public void testMarkdownTypeFromFilename()
+    throws Exception
+  {
+    // no -type given: the type must be detected from the file extension
+    WbFile f = new WbFile(util.getBaseDir(), "junit_test.md");
+    StatementRunnerResult result = exportCmd.execute("wbexport -file='" + f.getFullPath() + "' -sourcetable=junit_test");
+    assertTrue(result.isSuccess(), "Export failed: " + result.getMessages().toString());
+    assertTrue(f.exists());
+
+    // header + alignment row + data rows
+    assertEquals(rowcount + 2, TestUtil.countLines(f));
   }
 
   @Test

@@ -55,6 +55,7 @@ public class ExtensionFileFilter
   public static final String XLSM_EXT = "xml";
   public static final String ODS_EXT = "ods";
   public static final String JSON_EXT = "json";
+  public static final String MARKDOWN_EXT = "md";
   public static final String PROPERTIES_EXT = "properties";
 
   private boolean ignoreCase = true;
@@ -219,6 +220,11 @@ public class ExtensionFileFilter
   public static FileFilter getJsonFilterFilter()
   {
     return getFileFilter("TxtFileFilterJson", ExportType.JSON, JSON_EXT);
+  }
+
+  public static FileFilter getMarkdownFileFilter()
+  {
+    return getFileFilter("TxtFileFilterMarkdown", ExportType.MARKDOWN, MARKDOWN_EXT, "markdown");
   }
 
   public static FileFilter getDirectoryFileFilter()

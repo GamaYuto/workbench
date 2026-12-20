@@ -173,7 +173,7 @@ public class WbExport
   private boolean showProgress = true;
   private int progressInterval = 1;
 
-  private final String exportTypes = "text,xml,sql,sqlinsert,sqlupdate,sqldeleteinsert,sqlmerge,sqldelete,ods,xlsm,html,xlsx,xls,json";
+  private final String exportTypes = "text,xml,sql,sqlinsert,sqlupdate,sqldeleteinsert,sqlmerge,sqldelete,ods,xlsm,html,xlsx,xls,json,markdown";
 
   public WbExport()
   {
@@ -833,6 +833,16 @@ public class WbExport
         exporter.setUseResultNameForJSON(cmdLine.getBoolean(ARG_NAMED_JSON_RESULT));
       }
       defaultExtension = ".json";
+    }
+    else if ("markdown".equals(type))
+    {
+      exporter.setNullString(cmdLine.getValue(ARG_NULL_STRING, null));
+      defaultExtension = ".md";
+      if (encoding == null)
+      {
+        // Markdown files are normally UTF-8 encoded
+        this.exporter.setEncoding("UTF-8");
+      }
     }
     else
     {
@@ -1522,6 +1532,8 @@ public class WbExport
     if (fname.endsWith(".xlsx")) return "xlsx";
     if (fname.endsWith(".ods")) return "ods";
     if (fname.endsWith(".json")) return "json";
+    if (fname.endsWith(".md")) return "markdown";
+    if (fname.endsWith(".markdown")) return "markdown";
     return null;
   }
 

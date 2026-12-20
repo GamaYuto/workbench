@@ -364,6 +364,9 @@ public class ExportFileDialog
       case JSON:
         exporter.setOutputType(ExportType.JSON);
         break;
+      case MARKDOWN:
+        exporter.setOutputType(ExportType.MARKDOWN);
+        break;
       default:
         exporter.setTextOptions(this.getTextOptions());
         LogMgr.logWarning(new CallerInfo(){}, "Unknown file type selected", null);

@@ -34,7 +34,8 @@ public enum ExportType
   XLSX("XLSX"),
   JSON("JSON"),
   FORMATTED_TEXT("Formatted text"),
-  DBUNIT_XML("DBUnit XML");
+  DBUNIT_XML("DBUnit XML"),
+  MARKDOWN("Markdown");
 
   private final String display;
 
@@ -62,6 +63,7 @@ public enum ExportType
     if (type.equalsIgnoreCase("merge")) return SQL_MERGE;
     if (type.equalsIgnoreCase("formattedtext")) return FORMATTED_TEXT;
     if (type.equalsIgnoreCase("dbunit")) return DBUNIT_XML;
+    if (type.equalsIgnoreCase("md")) return MARKDOWN;
 
     try
     {
@@ -87,6 +89,7 @@ public enum ExportType
     if (code.equals("9")) return JSON;
     if (code.equals("10")) return FORMATTED_TEXT;
     if (code.equals("11")) return DBUNIT_XML;
+    if (code.equals("12")) return MARKDOWN;
 
     return null;
   }
@@ -132,6 +135,9 @@ public enum ExportType
 
       case JSON:
         return ".json";
+
+      case MARKDOWN:
+        return ".md";
     }
     return null;
   }
@@ -176,6 +182,9 @@ public enum ExportType
 
       case DBUNIT_XML:
         return "11";
+
+      case MARKDOWN:
+        return "12";
 
     }
     return null;

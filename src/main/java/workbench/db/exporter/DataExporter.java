@@ -1186,6 +1186,9 @@ public class DataExporter
       case JSON:
         this.exportWriter = new JsonExportWriter(this);
         break;
+      case MARKDOWN:
+        this.exportWriter = new MarkdownExportWriter(this);
+        break;
     }
   }
 

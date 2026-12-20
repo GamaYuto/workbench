@@ -147,6 +147,7 @@ public class ExportOptionsPanel
     typeSelector.addItem("SQL");
     typeSelector.addItem("XML");
     typeSelector.addItem("JSON");
+    typeSelector.addItem("Markdown");
     if (!forClipboard)
     {
       typeSelector.addItem(ODS_ITEM);
@@ -629,6 +630,9 @@ public class ExportOptionsPanel
       case JSON:
         setTypeJson();
         break;
+      case MARKDOWN:
+        setTypeMarkdown();
+        break;
       case XLSM:
         setTypeXlsM();
         break;
@@ -709,6 +713,12 @@ public class ExportOptionsPanel
   {
     showEmptyOptions();
     if (picker != null) this.picker.setFileFilter(ExtensionFileFilter.getJsonFilterFilter());
+  }
+
+  private void showMarkdownOption()
+  {
+    showEmptyOptions();
+    if (picker != null) this.picker.setFileFilter(ExtensionFileFilter.getMarkdownFileFilter());
   }
 
   private void showHtmlOptions()
@@ -792,6 +802,13 @@ public class ExportOptionsPanel
     showJsonOption();
     this.currentType = ExportType.JSON;
     typeSelector.setSelectedItem("JSON");
+  }
+
+  public void setTypeMarkdown()
+  {
+    showMarkdownOption();
+    this.currentType = ExportType.MARKDOWN;
+    typeSelector.setSelectedItem("Markdown");
   }
 
   public void setTypeXlsM()
@@ -918,6 +935,11 @@ public class ExportOptionsPanel
       {
         type = ExportType.JSON;
         showJsonOption();
+      }
+      else if ("markdown".equalsIgnoreCase(itemValue))
+      {
+        type = ExportType.MARKDOWN;
+        showMarkdownOption();
       }
       else if (item == FORMATTED_TEXT_ITEM)
       {
