@@ -26,7 +26,6 @@ import workbench.db.TableIdentifier;
 import workbench.storage.RowData;
 
 import workbench.util.CharacterRange;
-import workbench.util.SqlUtil;
 import workbench.util.StringUtil;
 import workbench.util.WbDateFormatter;
 import workbench.util.WbFile;
@@ -243,8 +242,6 @@ public class JsonRowDataConverter
         result.append(", ");
       }
 
-      int colType = this.metaData.getColumnType(c);
-
       String value = this.getValueAsFormattedString(row, c);
 
       if (typedValues)
@@ -262,8 +259,10 @@ public class JsonRowDataConverter
         value = "null";
       }
 
-      if (SqlUtil.isCharacterType(colType) && !isNull)
+      if (!isNull)
       {
+        // Not only character columns can contain characters that must be escaped
+        // (e.g. JSON, XML or array values are reported with a different type), so every value is escaped.
         value = StringUtil.escapeText(value, CharacterRange.RANGE_CONTROL, "");
         if (value.indexOf('"') > -1)
         {
@@ -271,9 +270,8 @@ public class JsonRowDataConverter
         }
       }
 
-      result.append("\"");
-      result.append(this.metaData.getColumnName(c));
-      result.append("\": ");
+      result.append(quoteJsonString(this.metaData.getColumnName(c)));
+      result.append(": ");
       if (!isNull) result.append('"');
       result.append(value);
       if (!isNull) result.append('"');

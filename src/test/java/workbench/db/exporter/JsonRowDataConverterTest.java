@@ -175,6 +175,35 @@ public class JsonRowDataConverterTest
   }
 
   @Test
+  public void testDefaultModeEscapesAllTypes()
+  {
+    // json/jsonb columns are reported as Types.OTHER, they must be escaped as well
+    ColumnIdentifier doc = new ColumnIdentifier("doc \"x\"", Types.OTHER);
+    ColumnIdentifier num = new ColumnIdentifier("num", Types.INTEGER);
+    ColumnIdentifier txt = new ColumnIdentifier("txt", Types.VARCHAR);
+
+    ResultInfo info = new ResultInfo(new ColumnIdentifier[] { doc, num, txt });
+    JsonRowDataConverter converter = new JsonRowDataConverter();
+    converter.setResultInfo(info);
+    converter.setUseResultName(false);
+
+    RowData data = new RowData(info);
+    data.setValue(0, "{\"a\": 1, \"b\": \"x\\y\"}");
+    data.setValue(1, 42);
+    data.setValue(2, "c:\\temp \"q\"");
+
+    String result = converter.getStart().toString();
+    result += converter.convertRowData(data, 0).toString();
+    result += converter.getEnd(1).toString();
+
+    String expected =
+      "[\n" +
+      "  {\"doc \\\"x\\\"\": \"{\\\"a\\\": 1, \\\"b\\\": \\\"x\\\\y\\\"}\", \"num\": \"42\", \"txt\": \"c:\\\\temp \\\"q\\\"\"}\n" +
+      "]";
+    assertEquals(expected, result);
+  }
+
+  @Test
   public void testQuoteJsonString()
   {
     assertEquals("null", JsonRowDataConverter.quoteJsonString(null));

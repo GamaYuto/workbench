@@ -135,6 +135,7 @@ public class DataExporter
   private boolean useSchemaInSql;
   private String resultName;
   private boolean useResultNameForJson;
+  private boolean typedValuesForJson;
 
   private boolean includeIdentityCols;
   private boolean includeReadOnlyCols;
@@ -724,6 +725,20 @@ public class DataExporter
   public boolean getUseResultNameForJSON()
   {
     return this.useResultNameForJson;
+  }
+
+  /**
+   * Controls if numbers, boolean values and NULL are written as JSON numbers, true/false and null
+   * instead of strings when exporting to JSON.
+   */
+  public void setTypedValuesForJSON(boolean flag)
+  {
+    this.typedValuesForJson = flag;
+  }
+
+  public boolean getTypedValuesForJSON()
+  {
+    return this.typedValuesForJson;
   }
 
   public void setResultName(String name)

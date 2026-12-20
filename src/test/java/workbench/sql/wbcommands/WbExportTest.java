@@ -1447,6 +1447,36 @@ public class WbExportTest
   }
 
   @Test
+  public void testJsonExportTypedValues()
+    throws Exception
+  {
+    TestUtil.executeScript(connection,
+      "update person set firstname = null where nr = 1;\n" +
+      "update person set firstname = 'a\"b' where nr = 2;\n" +
+      "delete from person where nr not in (1,2);\n" +
+      "commit;");
+
+    WbFile plain = new WbFile(util.getBaseDir(), "plain.json");
+    StatementRunnerResult result = exportCmd.execute(
+      "wbexport -file='" + plain.getFullPath() + "' -type=json -sourcetable=person");
+    assertTrue(result.isSuccess(), "Export failed: " + result.getMessages().toString());
+    String content = FileUtil.readFile(plain, "UTF-8");
+    // the default is unchanged: everything is a string
+    assertTrue(content.contains("\"NR\": \"1\""), content);
+    assertTrue(content.contains("\"FIRSTNAME\": null"), content);
+    assertTrue(content.contains("\"FIRSTNAME\": \"a\\\"b\""), content);
+
+    WbFile typed = new WbFile(util.getBaseDir(), "typed.json");
+    result = exportCmd.execute(
+      "wbexport -file='" + typed.getFullPath() + "' -type=json -sourcetable=person -typedJsonValues=true");
+    assertTrue(result.isSuccess(), "Export failed: " + result.getMessages().toString());
+    content = FileUtil.readFile(typed, "UTF-8");
+    assertTrue(content.contains("\"NR\": 1,"), content);
+    assertTrue(content.contains("\"FIRSTNAME\": null"), content);
+    assertTrue(content.contains("\"FIRSTNAME\": \"a\\\"b\""), content);
+  }
+
+  @Test
   public void testParquetExport()
     throws Exception
   {

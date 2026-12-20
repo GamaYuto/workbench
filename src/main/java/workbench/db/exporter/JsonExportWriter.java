@@ -42,6 +42,7 @@ public class JsonExportWriter
     JsonRowDataConverter conv = (JsonRowDataConverter)this.converter;
     conv.setNullString(exporter.getNullString());
     conv.setUseResultName(exporter.getUseResultNameForJSON());
+    conv.setTypedValues(exporter.getTypedValuesForJSON());
   }
 
 }

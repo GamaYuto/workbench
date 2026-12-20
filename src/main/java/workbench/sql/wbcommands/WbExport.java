@@ -160,6 +160,7 @@ public class WbExport
 
   // JSON option
   public static final String ARG_NAMED_JSON_RESULT = "namedJsonResult";
+  public static final String ARG_TYPED_JSON_VALUES = "typedJsonValues";
 
   // </editor-fold>
 
@@ -269,6 +270,7 @@ public class WbExport
     cmdLine.addArgument(ARG_FALSE_LITERAL);
     cmdLine.addArgument(ARG_TRUE_LITERAL);
     cmdLine.addArgument(ARG_NAMED_JSON_RESULT, ArgumentType.BoolArgument);
+    cmdLine.addArgument(ARG_TYPED_JSON_VALUES, ArgumentType.BoolArgument);
     cmdLine.addArgument(ARG_WRITE_ERROR_TO_OUTPUT, ArgumentType.BoolArgument);
     cmdLine.addArgument(ARG_OPEN_FILE, ArgumentType.BoolSwitch);
     cmdLine.addArgument(ARG_FONT_SIZE, ArgumentType.IntegerArgument);
@@ -847,6 +849,7 @@ public class WbExport
       {
         exporter.setUseResultNameForJSON(cmdLine.getBoolean(ARG_NAMED_JSON_RESULT));
       }
+      exporter.setTypedValuesForJSON(cmdLine.getBoolean(ARG_TYPED_JSON_VALUES, false));
       defaultExtension = ".json";
     }
     else if ("markdown".equals(type))
