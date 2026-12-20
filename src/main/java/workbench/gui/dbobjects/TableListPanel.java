@@ -1089,6 +1089,22 @@ public class TableListPanel
     initVertica();
   }
 
+  /**
+   * Returns the catalog for which the list of tables is displayed.
+   */
+  public String getCurrentCatalog()
+  {
+    return currentCatalog;
+  }
+
+  /**
+   * Returns the schema for which the list of tables is displayed.
+   */
+  public String getCurrentSchema()
+  {
+    return currentSchema;
+  }
+
   public void setCatalogAndSchema(String newCatalog, String newSchema, boolean retrieve)
     throws Exception
   {

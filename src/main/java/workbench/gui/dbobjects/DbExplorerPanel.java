@@ -58,6 +58,7 @@ import workbench.workspace.WbWorkspace;
 import workbench.db.CatalogChanger;
 import workbench.db.ConnectionMgr;
 import workbench.db.ConnectionProfile;
+import workbench.db.TableIdentifier;
 import workbench.db.WbConnection;
 
 import workbench.gui.MainWindow;
@@ -71,6 +72,7 @@ import workbench.gui.components.FlatButton;
 import workbench.gui.components.WbTabbedPane;
 import workbench.gui.components.WbToolbar;
 import workbench.gui.components.WbToolbarButton;
+import workbench.gui.dbobjects.erd.ErdPanel;
 import workbench.gui.dbobjects.objecttree.ObjectFinder;
 import workbench.gui.sql.PanelTitleSetter;
 import workbench.gui.sql.PanelType;
@@ -102,6 +104,7 @@ public class DbExplorerPanel
   private WbTabbedPane tabPane;
   protected TableListPanel tables;
   protected TableSearchPanel searchPanel;
+  protected ErdPanel erdPanel;
   protected ProcedureListPanel procs;
   protected TriggerListPanel triggers;
   protected JComboBox schemaSelector;
@@ -184,6 +187,36 @@ public class DbExplorerPanel
       }
       tabPane.add(ResourceMgr.getString("TxtSearchTables"), this.searchPanel);
       tabPane.setToolTipTextAt(tabPane.getTabCount() - 1, ResourceMgr.getDescription("TxtSearchTables"));
+
+      // This tab is added last, so that the index of the other tabs does not change
+      erdPanel = new ErdPanel(new ErdPanel.Source()
+      {
+        @Override
+        public WbConnection getConnection()
+        {
+          return dbConnection;
+        }
+
+        @Override
+        public String getCatalog()
+        {
+          return tables.getCurrentCatalog();
+        }
+
+        @Override
+        public String getSchema()
+        {
+          return tables.getCurrentSchema();
+        }
+
+        @Override
+        public List<TableIdentifier> getSelectedTables()
+        {
+          return DbObjectList.Util.getSelectedTableObjects(tables);
+        }
+      });
+      tabPane.add(ResourceMgr.getString("TxtDbExplorerERD"), erdPanel);
+      tabPane.setToolTipTextAt(tabPane.getTabCount() - 1, ResourceMgr.getDescription("TxtDbExplorerERD"));
       tabPane.setFocusable(false);
 
       this.setBorder(WbSwingUtilities.EMPTY_BORDER);
@@ -617,6 +650,7 @@ public class DbExplorerPanel
       this.procs.setConnection(dbConnection);
       if (this.triggers != null) this.triggers.setConnection(dbConnection);
       if (this.searchPanel != null) this.searchPanel.setConnection(dbConnection);
+      if (this.erdPanel != null) this.erdPanel.reset();
       readSchemaLabel();
       this.connectionInitPending = false;
     }
@@ -831,6 +865,7 @@ public class DbExplorerPanel
     if (tables != null) this.tables.reset();
     if (procs != null) this.procs.reset();
     if (searchPanel != null) this.searchPanel.reset();
+    if (erdPanel != null) this.erdPanel.reset();
     if (tabPane != null && this.tabPane.getTabCount() > 0) this.tabPane.setSelectedIndex(0);
   }
 
@@ -933,6 +968,7 @@ public class DbExplorerPanel
         tables.setCatalogAndSchema(getSelectedCatalog(), schema, true);
         procs.setCatalogAndSchema(getSelectedCatalog(), schema, true);
         if (triggers != null) triggers.setCatalogAndSchema(getSelectedCatalog(), schema, true);
+        if (erdPanel != null) erdPanel.onSchemaSelected();
       }
       catch (Exception ex)
       {
