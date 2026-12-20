@@ -124,6 +124,7 @@ import workbench.gui.actions.ExecuteCurrentAction;
 import workbench.gui.actions.ExecuteFromCursorAction;
 import workbench.gui.actions.ExecuteSelAction;
 import workbench.gui.actions.ExecuteUpToCursorAction;
+import workbench.gui.actions.ExplainPlanAction;
 import workbench.gui.actions.ExpandEditorAction;
 import workbench.gui.actions.ExpandResultAction;
 import workbench.gui.actions.FileDiscardAction;
@@ -327,6 +328,7 @@ public class SqlPanel
   protected AutoCompletionAction autoCompletion;
   protected SqlPanelReloadAction reloadAction;
   protected ShowObjectInfoAction showObjectInfoAction;
+  protected ExplainPlanAction explainPlanAction;
   protected ShowUsedVariablesAction showUsedVariablesAction;
   protected JoinCompletionAction joinCompletion;
   protected CopyCurrentStatementAction copyStatementAction;
@@ -904,6 +906,8 @@ public class SqlPanel
     showUsedVariablesAction = new ShowUsedVariablesAction(this);
     editor.addPopupMenuItem(showUsedVariablesAction, true);
     editor.addPopupMenuItem(showObjectInfoAction, false);
+    explainPlanAction = new ExplainPlanAction(this);
+    editor.addPopupMenuItem(explainPlanAction, false);
 
     this.actions.add(this.showFormAction);
     this.actions.add(this.selectKeys);
@@ -1073,6 +1077,7 @@ public class SqlPanel
     this.actions.add(clearCompletionCache);
     this.actions.add(showUsedVariablesAction);
     this.actions.add(showObjectInfoAction);
+    this.actions.add(explainPlanAction);
 
     this.formatSql = this.editor.getFormatSqlAction();
     this.formatSql.setCreateMenuSeparator(true);
@@ -1792,6 +1797,7 @@ public class SqlPanel
     if (this.clearCompletionCache != null) this.clearCompletionCache.setConnection(this.dbConnection);
     if (this.autoCompletion != null) this.autoCompletion.setConnection(this.dbConnection);
     if (showObjectInfoAction != null) showObjectInfoAction.checkEnabled();
+    if (explainPlanAction != null) explainPlanAction.checkEnabled();
     if (findInDbTree != null) findInDbTree.setEditorConnection(this.dbConnection);
 
     if (this.stmtRunner != null)
