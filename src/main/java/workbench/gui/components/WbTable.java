@@ -121,6 +121,8 @@ import workbench.gui.actions.WbAction;
 import workbench.gui.actions.clipboard.CopyAction;
 import workbench.gui.actions.clipboard.CopyAllColumnNamesAction;
 import workbench.gui.actions.clipboard.CopyAsDbUnitXMLAction;
+import workbench.gui.actions.clipboard.CopyAsJsonAction;
+import workbench.gui.actions.clipboard.CopyAsMarkdownAction;
 import workbench.gui.actions.clipboard.CopyAsSqlDeleteAction;
 import workbench.gui.actions.clipboard.CopyAsSqlDeleteInsertAction;
 import workbench.gui.actions.clipboard.CopyAsSqlInsertAction;
@@ -129,6 +131,8 @@ import workbench.gui.actions.clipboard.CopyAsSqlUpdateAction;
 import workbench.gui.actions.clipboard.CopyColumnNameAction;
 import workbench.gui.actions.clipboard.CopyDataAction;
 import workbench.gui.actions.clipboard.CopySelectedAsDbUnitXMLAction;
+import workbench.gui.actions.clipboard.CopySelectedAsJsonAction;
+import workbench.gui.actions.clipboard.CopySelectedAsMarkdownAction;
 import workbench.gui.actions.clipboard.CopySelectedAsSqlDeleteAction;
 import workbench.gui.actions.clipboard.CopySelectedAsSqlDeleteInsertAction;
 import workbench.gui.actions.clipboard.CopySelectedAsSqlInsertAction;
@@ -210,7 +214,11 @@ public class WbTable
   private CopyAsSqlDeleteInsertAction copyDeleteInsertAction;
   private CopyAsSqlDeleteAction copyDeleteAction;
   private CopyAsSqlUpdateAction copyUpdateAction;
+  private CopyAsJsonAction copyJsonAction;
+  private CopyAsMarkdownAction copyMarkdownAction;
 
+  private CopySelectedAsJsonAction copySelectedAsJsonAction;
+  private CopySelectedAsMarkdownAction copySelectedAsMarkdownAction;
   private CopySelectedAsSqlMergeAction copySelectedAsMergeAction;
   private CopySelectedAsDbUnitXMLAction copySelectedAsDBUnitXMLAction;
 
@@ -330,6 +338,12 @@ public class WbTable
 
     if (sqlCopyAllowed)
     {
+      // JSON and Markdown are directly available in the popup menu (no sub-menu), so that they can be reached with a single click
+      this.copyJsonAction = new CopyAsJsonAction(this);
+      this.copyMarkdownAction = new CopyAsMarkdownAction(this);
+      this.addPopupAction(this.copyJsonAction, false);
+      this.addPopupAction(this.copyMarkdownAction, false);
+
       WbMenu sqlCopyMenu = createCopyAsSQLMenu();
 
       this.copyInsertAction = new CopyAsSqlInsertAction(this);
@@ -844,12 +858,24 @@ public class WbTable
       copySelectedAsUpdateAction = new CopySelectedAsSqlUpdateAction(this);
     }
 
+    if (copySelectedAsJsonAction == null && this.copyJsonAction != null)
+    {
+      copySelectedAsJsonAction = new CopySelectedAsJsonAction(this);
+    }
+
+    if (copySelectedAsMarkdownAction == null && this.copyMarkdownAction != null)
+    {
+      copySelectedAsMarkdownAction = new CopySelectedAsMarkdownAction(this);
+    }
+
     if (copySelectedAsInsertAction != null) copyMenu.add(copySelectedAsInsertAction);
     if (copySelectedAsUpdateAction != null) copyMenu.add(copySelectedAsUpdateAction);
     if (copySelectedAsMergeAction != null) copyMenu.add(copySelectedAsMergeAction);
     if (copySelectedAsDeleteInsertAction != null) copyMenu.add(copySelectedAsDeleteInsertAction);
     if (copySelectedDeleteAction != null) copyMenu.add(copySelectedDeleteAction);
     if (copySelectedAsDBUnitXMLAction != null) copyMenu.add(copySelectedAsDBUnitXMLAction);
+    if (copySelectedAsJsonAction != null) copyMenu.add(copySelectedAsJsonAction);
+    if (copySelectedAsMarkdownAction != null) copyMenu.add(copySelectedAsMarkdownAction);
   }
 
   public final WbMenu getCopySelectedMenu()
@@ -947,6 +973,7 @@ public class WbTable
     WbAction.dispose(copySelectedAsInsertAction, copySelectedAsMergeAction, copySelectedAsUpdateAction,
       copySelectedAsDeleteInsertAction, copySelectedDeleteAction, copySelectedAsDBUnitXMLAction, copyDbUnitXMLAction, copyInsertAction,
       copyDeleteInsertAction, copyDeleteAction, copyMergeAction, copyUpdateAction, saveDataAsAction, copyDataAction, filterAction,
+      copyJsonAction, copyMarkdownAction, copySelectedAsJsonAction, copySelectedAsMarkdownAction,
       resetFilterAction, resetHighlightAction, optimizeAllCol, optimizeCol, printDataAction,  printPreviewAction, setColWidth,
       sortAscending, sortDescending, transposeRow);
 
@@ -1134,6 +1161,16 @@ public class WbTable
     if (this.copySelectedAsInsertAction != null)
     {
       this.copySelectedAsInsertAction.setEnabled(selected);
+    }
+
+    if (this.copySelectedAsJsonAction != null)
+    {
+      this.copySelectedAsJsonAction.setEnabled(selected);
+    }
+
+    if (this.copySelectedAsMarkdownAction != null)
+    {
+      this.copySelectedAsMarkdownAction.setEnabled(selected);
     }
 
     if (this.copySelectedAsMergeAction != null)

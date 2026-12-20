@@ -38,12 +38,17 @@ import workbench.db.ColumnIdentifier;
 import workbench.db.TableIdentifier;
 import workbench.db.exporter.BlobMode;
 import workbench.db.exporter.ExportType;
+import workbench.db.exporter.JsonRowDataConverter;
+import workbench.db.exporter.MarkdownRowDataConverter;
+import workbench.db.exporter.RowDataConverter;
 import workbench.db.exporter.SqlRowDataConverter;
 
 import workbench.gui.MainWindow;
 import workbench.gui.WbSwingUtilities;
 import workbench.gui.dbobjects.ProgressDialog;
 
+import workbench.storage.BlobFormatterFactory;
+import workbench.storage.BlobLiteralType;
 import workbench.storage.DataStore;
 import workbench.storage.RowActionMonitor;
 import workbench.storage.RowData;
@@ -66,6 +71,7 @@ import static java.util.stream.Collectors.*;
  *  <li>SQL DELETE/INSERT, see {@link #copyAsSqlDeleteInsert(boolean, boolean) (boolean, boolean)}</li>
  *  <li>SQL INSERT, see {@link #copyAsSqlInsert(boolean, boolean) (boolean, boolean)}</li>
  *  <li>SQL UPDATE, see {@link #copyAsSqlUpdate(boolean, boolean) (boolean, boolean)}</li>
+ *  <li>JSON and Markdown, see {@link #copyAsText(ExportType, boolean, boolean)}</li>
  *  <li>DBUnit XML, see {@link #doCopyAsDBUnitXML(boolean, boolean)}
  *  <li>Column Values, see {@link #copyColumnValues(String)}, {@link #copyColumnValues(int)}
  * </ul>
@@ -266,6 +272,164 @@ public class ClipBoardCopier
       closeFeedback();
       cancelled = false;
     }
+  }
+
+  /**
+   * Copy the data as JSON or Markdown to the clipboard.
+   *
+   * @param type              either {@link ExportType#JSON} or {@link ExportType#MARKDOWN}
+   * @param selectedOnly      if true only the selected rows are copied
+   * @param showSelectColumns if true, the user can select the columns to be copied
+   */
+  public void copyAsText(final ExportType type, final boolean selectedOnly, final boolean showSelectColumns)
+  {
+    if (this.data == null)
+    {
+      // Should not happen.
+      WbSwingUtilities.showErrorMessage(client, "No DataStore available!");
+      LogMgr.logError(new CallerInfo(){}, "Cannot copy without a DataStore!", null);
+      return;
+    }
+
+    cancelled = false;
+    createFeedbackWindow();
+    WbThread.startVirtualThread("CopyThread", () ->
+    {
+      try
+      {
+        String text = createTextString(type, selectedOnly, showSelectColumns);
+        if (text != null && !cancelled)
+        {
+          Clipboard clp = getClipboard();
+          StringSelection sel = new StringSelection(text);
+          clp.setContents(sel, sel);
+        }
+      }
+      finally
+      {
+        closeFeedback();
+        cancelled = false;
+      }
+    });
+    showFeedback();
+  }
+
+  /**
+   * Create the text that is copied to the clipboard by {@link #copyAsText(ExportType, boolean, boolean)}.
+   *
+   * JSON is created with typed values (numbers and boolean values are not quoted).
+   * BLOB values are written Base64 encoded.
+   *
+   * @param type              either {@link ExportType#JSON} or {@link ExportType#MARKDOWN}
+   * @param selectedOnly      if true only the selected rows are used
+   * @param showSelectColumns if true, the user can select the columns to be used
+   * @return the text or null if there is no data or the operation was cancelled
+   */
+  public String createTextString(final ExportType type, boolean selectedOnly, boolean showSelectColumns)
+  {
+    if (type != ExportType.JSON && type != ExportType.MARKDOWN)
+    {
+      throw new IllegalArgumentException("Export type " + type + " is not supported");
+    }
+
+    if (this.data == null || this.data.getRowCount() <= 0) return null;
+
+    // The rows and columns can only be selected if there is a table
+    if (this.client == null) selectedOnly = false;
+
+    List<ColumnIdentifier> columnsToInclude = null;
+    if (selectedOnly && !showSelectColumns && this.client.getColumnSelectionAllowed())
+    {
+      columnsToInclude = client.getColumnsFromSelection();
+    }
+
+    if (showSelectColumns && this.client != null && !WbManager.isTest())
+    {
+      ColumnSelection select = new ColumnSelection(this.client);
+      boolean ok = select.selectColumns(false, selectedOnly, false, client.getSelectedRowCount() > 0, false);
+      if (!ok)
+      {
+        cancelled = true;
+        return null;
+      }
+
+      columnsToInclude = select.getColumns();
+      selectedOnly = select.getSelectedOnly();
+    }
+
+    try
+    {
+      if (!WbManager.isTest()) WbSwingUtilities.showWaitCursorOnWindow(this.client);
+
+      int[] rows = null;
+      if (selectedOnly) rows = this.client.getSelectedRows();
+
+      RowDataConverter converter;
+      if (type == ExportType.JSON)
+      {
+        JsonRowDataConverter json = new JsonRowDataConverter();
+        json.setUseResultName(false);
+        json.setTypedValues(true);
+        converter = json;
+      }
+      else
+      {
+        converter = new MarkdownRowDataConverter();
+      }
+
+      converter.setBlobFormatter(BlobFormatterFactory.createInstance(BlobLiteralType.base64));
+      converter.setResultInfo(data.getResultInfo());
+      converter.setColumnsToExport(columnsToInclude);
+
+      int count = (rows != null ? rows.length : data.getRowCount());
+
+      StringBuilder result = new StringBuilder(count * 100);
+      StringBuilder start = converter.getStart();
+      if (start != null)
+      {
+        result.append(start);
+      }
+
+      for (int row = 0; row < count; row ++)
+      {
+        RowData rowdata = (rows == null ? this.data.getRow(row) : data.getRow(rows[row]));
+        if (this.progress != null)
+        {
+          progress.getMonitor().setCurrentRow(row, -1);
+        }
+        result.append(converter.convertRowData(rowdata, row));
+        if (cancelled) return null;
+      }
+
+      StringBuilder end = converter.getEnd(count);
+      if (end != null)
+      {
+        result.append(end);
+      }
+      return result.toString();
+    }
+    catch (Throwable e)
+    {
+      if (!cancelled)
+      {
+        if (e instanceof OutOfMemoryError)
+        {
+          WbManager.getInstance().showOutOfMemoryError();
+        }
+        else
+        {
+          String msg = ResourceMgr.getString("ErrClipCopy");
+          msg = StringUtil.replace(msg, "%errmsg%", ExceptionUtil.getDisplay(e));
+          if (!WbManager.isTest()) WbSwingUtilities.showErrorMessage(client, msg);
+        }
+        LogMgr.logError(new CallerInfo(){}, "Error when copying as " + type, e);
+      }
+    }
+    finally
+    {
+      if (!WbManager.isTest()) WbSwingUtilities.showDefaultCursorOnWindow(this.client);
+    }
+    return null;
   }
 
   private boolean supportsMultiRowInserts()

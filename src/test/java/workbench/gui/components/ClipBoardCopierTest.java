@@ -309,5 +309,76 @@ public class ClipBoardCopierTest
     assertTrue(p.getCommand(0).contains("id = 1"));
     assertTrue(p.getCommand(1).contains("id = 2"));
   }
+
+  @Test
+  public void testCopyAsJson()
+    throws Exception
+  {
+    DataStore ds = createDataStore();
+    int row = ds.addRow();
+    ds.setValue(row, 0, 3);
+    ds.setValue(row, 1, "Marvin \"the\" robot");
+    ds.setValue(row, 2, null);
+
+    final Clipboard testClip = new TestClipboard("testCopyAsJson");
+    ClipBoardCopier copier = new ClipBoardCopier(ds)
+    {
+      @Override
+      protected Clipboard getClipboard()
+      {
+        return testClip;
+      }
+    };
+
+    String json = copier.createTextString(ExportType.JSON, false, false);
+    String expected =
+      "[\n" +
+      "  {\"id\": 1, \"firstname\": \"Arthur\", \"lastname\": \"Dent\"},\n" +
+      "  {\"id\": 2, \"firstname\": \"Ford\", \"lastname\": \"Prefect\"},\n" +
+      "  {\"id\": 3, \"firstname\": \"Marvin \\\"the\\\" robot\", \"lastname\": null}\n" +
+      "]";
+    assertEquals(expected, json);
+  }
+
+  @Test
+  public void testCopyAsMarkdown()
+    throws Exception
+  {
+    DataStore ds = createDataStore();
+    int row = ds.addRow();
+    ds.setValue(row, 0, 3);
+    ds.setValue(row, 1, "a|b");
+    ds.setValue(row, 2, null);
+
+    ClipBoardCopier copier = new ClipBoardCopier(ds);
+    String md = copier.createTextString(ExportType.MARKDOWN, false, false);
+    String[] lines = md.split("\n");
+    assertEquals(5, lines.length);
+    assertEquals("| id | firstname | lastname |", lines[0]);
+    assertEquals("| ---: | :--- | :--- |", lines[1]);
+    assertEquals("| 1 | Arthur | Dent |", lines[2]);
+    assertEquals("| 2 | Ford | Prefect |", lines[3]);
+    assertEquals("| 3 | a\\|b |  |", lines[4]);
+  }
+
+  @Test
+  public void testCopyAsTextWithoutData()
+    throws Exception
+  {
+    ColumnIdentifier id = new ColumnIdentifier("id", Types.INTEGER);
+    DataStore ds = new DataStore(new ResultInfo(new ColumnIdentifier[] {id}));
+    ClipBoardCopier copier = new ClipBoardCopier(ds);
+    assertEquals(0, ds.getRowCount());
+    assertNull(copier.createTextString(ExportType.JSON, false, false));
+    assertNull(copier.createTextString(ExportType.MARKDOWN, false, false));
+  }
+
+  @Test
+  public void testCopyAsTextUnsupportedType()
+    throws Exception
+  {
+    ClipBoardCopier copier = new ClipBoardCopier(createDataStore());
+    assertThrows(IllegalArgumentException.class, () -> copier.createTextString(ExportType.XML, false, false));
+  }
 }
 

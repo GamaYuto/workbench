@@ -129,4 +129,80 @@ public class JsonRowDataConverterTest
     assertEquals(expected, result);
   }
 
+  @Test
+  public void testTypedValues()
+  {
+    ColumnIdentifier id = new ColumnIdentifier("id", Types.INTEGER, true);
+    ColumnIdentifier active = new ColumnIdentifier("active", Types.BOOLEAN);
+    ColumnIdentifier price = new ColumnIdentifier("price", Types.DECIMAL);
+    ColumnIdentifier ratio = new ColumnIdentifier("ratio", Types.DOUBLE);
+    ColumnIdentifier name = new ColumnIdentifier("name", Types.VARCHAR);
+    ColumnIdentifier created = new ColumnIdentifier("created", Types.DATE);
+
+    ResultInfo info = new ResultInfo(new ColumnIdentifier[] { id, active, price, ratio, name, created });
+    JsonRowDataConverter converter = new JsonRowDataConverter();
+    converter.setResultInfo(info);
+    converter.setUseResultName(false);
+    converter.setTypedValues(true);
+
+    RowData data = new RowData(info);
+    data.setValue(0, 1);
+    data.setValue(1, Boolean.TRUE);
+    data.setValue(2, new BigDecimal("10.50"));
+    data.setValue(3, 1.5d);
+    data.setValue(4, "Ford \"Prefect\" c:\\temp\nline2\ttab");
+    data.setValue(5, java.sql.Date.valueOf("2024-01-05"));
+
+    String result = converter.getStart().toString();
+    result += converter.convertRowData(data, 0).toString();
+
+    data.setValue(0, 2);
+    data.setValue(1, Boolean.FALSE);
+    data.setValue(2, null);
+    data.setValue(3, Double.NaN);
+    data.setValue(4, null);
+    data.setValue(5, null);
+    result += converter.convertRowData(data, 1).toString();
+    result += converter.getEnd(2).toString();
+
+    String expected =
+      "[\n" +
+      "  {\"id\": 1, \"active\": true, \"price\": 10.50, \"ratio\": 1.5, " +
+        "\"name\": \"Ford \\\"Prefect\\\" c:\\\\temp\\nline2\\ttab\", \"created\": \"2024-01-05\"},\n" +
+      "  {\"id\": 2, \"active\": false, \"price\": null, \"ratio\": \"NaN\", \"name\": null, \"created\": null}\n" +
+      "]";
+    assertEquals(expected, result);
+  }
+
+  @Test
+  public void testQuoteJsonString()
+  {
+    assertEquals("null", JsonRowDataConverter.quoteJsonString(null));
+    assertEquals("\"\"", JsonRowDataConverter.quoteJsonString(""));
+    assertEquals("\"abc\"", JsonRowDataConverter.quoteJsonString("abc"));
+    assertEquals("\"a\\\"b\"", JsonRowDataConverter.quoteJsonString("a\"b"));
+    assertEquals("\"a\\\\b\"", JsonRowDataConverter.quoteJsonString("a\\b"));
+    assertEquals("\"\\n\\r\\t\\b\\f\"", JsonRowDataConverter.quoteJsonString("\n\r\t\b\f"));
+    assertEquals("\"\\u0001\\u001f\"", JsonRowDataConverter.quoteJsonString("\u0001\u001f"));
+    // non-ASCII characters are valid in JSON and are left as they are
+    assertEquals("\"\u00f1and\u00fa\"", JsonRowDataConverter.quoteJsonString("\u00f1and\u00fa"));
+  }
+
+  @Test
+  public void testToTypedJsonValue()
+  {
+    assertEquals("null", JsonRowDataConverter.toTypedJsonValue(null, null));
+    assertEquals("true", JsonRowDataConverter.toTypedJsonValue(Boolean.TRUE, "true"));
+    assertEquals("false", JsonRowDataConverter.toTypedJsonValue(Boolean.FALSE, "false"));
+    assertEquals("42", JsonRowDataConverter.toTypedJsonValue(42, "42"));
+    assertEquals("-0.5", JsonRowDataConverter.toTypedJsonValue(-0.5d, "-0.5"));
+    assertEquals("1.0E10", JsonRowDataConverter.toTypedJsonValue(1.0E10d, "1.0E10"));
+    // Not valid JSON numbers
+    assertEquals("\"NaN\"", JsonRowDataConverter.toTypedJsonValue(Double.NaN, "NaN"));
+    assertEquals("\"Infinity\"", JsonRowDataConverter.toTypedJsonValue(Double.POSITIVE_INFINITY, "Infinity"));
+    // text that looks like a number stays a string
+    assertEquals("\"42\"", JsonRowDataConverter.toTypedJsonValue("42", "42"));
+    assertEquals("\"007\"", JsonRowDataConverter.toTypedJsonValue("007", "007"));
+  }
+
 }

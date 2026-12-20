@@ -17,6 +17,8 @@
  */
 package workbench.db.exporter;
 
+import java.util.regex.Pattern;
+
 import workbench.resource.Settings;
 
 import workbench.db.TableIdentifier;
@@ -37,7 +39,10 @@ import workbench.util.WbNumberFormatter;
 public class JsonRowDataConverter
   extends RowDataConverter
 {
+  private static final Pattern JSON_NUMBER = Pattern.compile("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
+
   private boolean useResultName;
+  private boolean typedValues;
 
   public JsonRowDataConverter()
   {
@@ -51,6 +56,100 @@ public class JsonRowDataConverter
   public void setUseResultName(boolean flag)
   {
     useResultName = flag;
+  }
+
+  /**
+   * Controls how values are written.
+   *
+   * By default (false) every value that is not NULL is written as a JSON string, this is what the export
+   * has always done. If this is enabled, numbers are written as JSON numbers, boolean values as
+   * <tt>true</tt> or <tt>false</tt> and NULL as <tt>null</tt>. All other values are written as strings.
+   * In this mode the names and the values are also escaped completely (including backslashes),
+   * so that the result is always valid JSON.
+   *
+   * @param flag true to write typed values
+   */
+  public void setTypedValues(boolean flag)
+  {
+    typedValues = flag;
+  }
+
+  /**
+   * Quote a text as a JSON string, including all necessary escape sequences.
+   *
+   * @param value the text to quote, may be null
+   * @return the quoted text including the surrounding double quotes, never null
+   */
+  public static String quoteJsonString(String value)
+  {
+    if (value == null) return "null";
+
+    int len = value.length();
+    StringBuilder result = new StringBuilder(len + 2);
+    result.append('"');
+    for (int i=0; i < len; i++)
+    {
+      char c = value.charAt(i);
+      switch (c)
+      {
+        case '"':
+          result.append("\\\"");
+          break;
+        case '\\':
+          result.append("\\\\");
+          break;
+        case '\n':
+          result.append("\\n");
+          break;
+        case '\r':
+          result.append("\\r");
+          break;
+        case '\t':
+          result.append("\\t");
+          break;
+        case '\b':
+          result.append("\\b");
+          break;
+        case '\f':
+          result.append("\\f");
+          break;
+        default:
+          if (c < 0x20)
+          {
+            result.append(String.format("\\u%04x", (int)c));
+          }
+          else
+          {
+            result.append(c);
+          }
+      }
+    }
+    result.append('"');
+    return result.toString();
+  }
+
+  /**
+   * Convert a value to a JSON literal depending on its Java type.
+   *
+   * @param raw        the value as it was retrieved from the database
+   * @param formatted  the value formatted for the output (the formatted version is used for numbers and for everything that is not a number or boolean)
+   * @return the JSON literal for the value
+   */
+  public static String toTypedJsonValue(Object raw, String formatted)
+  {
+    if (raw == null || formatted == null) return "null";
+
+    if (raw instanceof Boolean flag)
+    {
+      return flag.booleanValue() ? "true" : "false";
+    }
+
+    if (raw instanceof Number && JSON_NUMBER.matcher(formatted).matches())
+    {
+      // NaN and Infinity are not valid JSON numbers, they do not match the pattern and are written as strings
+      return formatted;
+    }
+    return quoteJsonString(formatted);
   }
 
   @Override
@@ -147,6 +246,15 @@ public class JsonRowDataConverter
       int colType = this.metaData.getColumnType(c);
 
       String value = this.getValueAsFormattedString(row, c);
+
+      if (typedValues)
+      {
+        result.append(quoteJsonString(this.metaData.getColumnName(c)));
+        result.append(": ");
+        result.append(toTypedJsonValue(row.getValue(c), value));
+        currentColIndex ++;
+        continue;
+      }
 
       boolean isNull = (value == null);
       if (isNull)
