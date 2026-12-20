@@ -660,7 +660,7 @@ public class Settings
 
   public List<WbLocale> getLanguages()
   {
-    List<String> codes = getListProperty("workbench.gui.languages.available", false, "en,de");
+    List<String> codes = getListProperty("workbench.gui.languages.available", false, "en,de,es");
     List<WbLocale> result = new ArrayList<>(codes.size());
     for (String c : codes)
     {

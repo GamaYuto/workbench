@@ -24,6 +24,7 @@ import java.text.Format;
 import java.text.MessageFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Properties;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -146,6 +147,90 @@ public class ResourceMgrTest
         fail("Key=" + key + " for language " + bundle.getLocale() + " uses incorrect single quotes for parameter marker");
       }
     }
+  }
+
+  @Test
+  public void testSpanishLanguage()
+  {
+    Locale es = Locale.forLanguageTag("es");
+    ResourceBundle esBundle = ResourceMgr.getResourceBundle(es);
+    ResourceBundle enBundle = ResourceMgr.getResourceBundle(en);
+    assertNotNull(esBundle);
+
+    // Spanish must be offered as a GUI language
+    boolean offered = Settings.getInstance().getLanguages().stream().anyMatch(l -> l.getLocale().getLanguage().equals("es"));
+    assertTrue(offered, "Spanish is not in the list of available languages");
+
+    assertEquals("Archivos Markdown", esBundle.getString("TxtFileFilterMarkdown"));
+    assertEquals("Idioma", esBundle.getString("LblLanguage"));
+    assertNotEquals(enBundle.getString("LblLanguage"), esBundle.getString("LblLanguage"));
+  }
+
+  /**
+   * Every key that is translated for German must also be available in Spanish
+   * (except for the keys that are identical in all languages, see ignore_keys.txt).
+   */
+  @Test
+  public void testSpanishIsComplete()
+    throws Exception
+  {
+    Properties spanish = new Properties();
+    try (InputStream in = ResourceMgr.class.getResourceAsStream("/language/wbstrings_es.properties"))
+    {
+      assertNotNull(in, "Spanish resource file not found");
+      spanish.load(in);
+    }
+    ResourceBundle enBundle = ResourceMgr.getResourceBundle(en);
+
+    List<String> ignored = FileUtil.getLines(new BufferedReader(new InputStreamReader(getClass().getResourceAsStream("ignore_keys.txt"))), true);
+    Set<String> ignoredKeys = CollectionUtil.caseInsensitiveSet();
+    ignoredKeys.addAll(ignored);
+
+    Set<String> missing = CollectionUtil.caseInsensitiveSet();
+    for (String key : enBundle.keySet())
+    {
+      if (ignoredKeys.contains(key)) continue;
+      if (!spanish.containsKey(key)) missing.add(key);
+    }
+    assertTrue(missing.isEmpty(), "Keys missing in the Spanish translation: " + missing);
+  }
+
+  /**
+   * The Spanish file must not contain keys that do not exist,
+   * and the parameters must match the English text.
+   */
+  @Test
+  public void testSpanishKeys()
+    throws Exception
+  {
+    Properties spanish = new Properties();
+    try (InputStream in = ResourceMgr.class.getResourceAsStream("/language/wbstrings_es.properties"))
+    {
+      assertNotNull(in, "Spanish resource file not found");
+      spanish.load(in);
+    }
+    ResourceBundle enBundle = ResourceMgr.getResourceBundle(en);
+
+    Set<String> unknownKeys = CollectionUtil.caseInsensitiveSet();
+    Set<String> wrongParameters = CollectionUtil.caseInsensitiveSet();
+    for (String key : spanish.stringPropertyNames())
+    {
+      String esValue = spanish.getProperty(key);
+      if (StringUtil.isBlank(esValue))
+      {
+        wrongParameters.add(key + " is empty");
+      }
+      else if (!enBundle.containsKey(key))
+      {
+        unknownKeys.add(key);
+      }
+      else if (!getParameter(enBundle.getString(key)).equals(getParameter(esValue)))
+      {
+        wrongParameters.add(key);
+      }
+    }
+    assertTrue(unknownKeys.isEmpty(), "Spanish keys that do not exist in the English file: " + unknownKeys);
+    assertTrue(wrongParameters.isEmpty(), "Spanish keys with empty value or parameters that differ from English: " + wrongParameters);
   }
 
   private Set<String> getParameter(String message)
