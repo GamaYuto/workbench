@@ -159,7 +159,11 @@ public class ColumnWidthOptimizer
     int rowCount = this.table.getRowCount();
     int addWidth = getAdditionalColumnSpace();
 
-    for (int row = 0; row < rowCount; row++)
+    // Measuring every cell of a big result freezes the UI (this runs on the EDT),
+    // so only a sample of the rows is used for large results.
+    int[] rows = getRowsToCheck(rowCount, GuiSettings.getOptimalWidthMaxRows());
+
+    for (int row : rows)
     {
       String displayValue = null;
       int stringWidth = 0;
@@ -234,6 +238,45 @@ public class ColumnWidthOptimizer
       optWidth = Math.min(optWidth, maxWidth);
     }
     return optWidth;
+  }
+
+  /**
+   * Returns the row indexes that should be checked when calculating the optimal column width.
+   *
+   * <p>If the number of rows is not bigger than maxRows (or maxRows is &lt;= 0), all rows are returned.
+   * Otherwise the first half of maxRows rows are returned plus rows evenly distributed over
+   * the remaining rows (including the last one).</p>
+   */
+  static int[] getRowsToCheck(int rowCount, int maxRows)
+  {
+    if (rowCount <= 0) return new int[0];
+
+    if (maxRows <= 0 || rowCount <= maxRows)
+    {
+      int[] all = new int[rowCount];
+      for (int i = 0; i < rowCount; i++)
+      {
+        all[i] = i;
+      }
+      return all;
+    }
+
+    int head = maxRows / 2;
+    int rest = maxRows - head;
+    int[] rows = new int[maxRows];
+    for (int i = 0; i < head; i++)
+    {
+      rows[i] = i;
+    }
+
+    int remaining = rowCount - head;
+    for (int i = 0; i < rest; i++)
+    {
+      // spread the samples evenly over the rows after the head, the last sample is the last row
+      long offset = (rest == 1) ? remaining - 1 : ((long)i * (remaining - 1)) / (rest - 1);
+      rows[head + i] = head + (int)offset;
+    }
+    return rows;
   }
 
   private FontMetrics getFontMetrics(Font f)

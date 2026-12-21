@@ -794,6 +794,16 @@ public class GuiSettings
     Settings.getInstance().setProperty("workbench.gui.optimalrowheight.automatic", flag);
   }
 
+  /**
+   * The maximum number of rows that are checked when calculating the optimal column width.
+   *
+   * For bigger results only a sample of the rows is used. A value of zero checks all rows.
+   */
+  public static int getOptimalWidthMaxRows()
+  {
+    return Settings.getInstance().getIntProperty("workbench.gui.optimalwidth.maxrows", 2000);
+  }
+
   public static boolean getAutomaticOptimalWidth()
   {
     return Settings.getInstance().getBoolProperty("workbench.gui.optimalwidth.automatic", true);
