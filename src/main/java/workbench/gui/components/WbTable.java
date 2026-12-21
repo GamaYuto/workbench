@@ -277,7 +277,8 @@ public class WbTable
   private RendererSetup rendererSetup;
   private boolean sortIgnoreCase;
   private boolean useNaturalSort;
-  private boolean honorLNFRowHeight;
+  // stored "inverted" because the field is still false when the constructor of the super class calls adjustRowHeight()
+  private boolean ignoreLNFRowHeight;
   private boolean useMultilineEditor = GuiSettings.getEnableMultilineRenderer();
   private final Map<String, BlobColumnRenderer> blobRenderer = new HashMap<>();
   private final Map<String, Dimension> imagePreviewColumns = new HashMap<>();
@@ -431,7 +432,7 @@ public class WbTable
     this.saveDataAsAction.addToInputMap(im, am);
     this.optimizeAllCol.addToInputMap(im, am);
 
-    this.honorLNFRowHeight = Settings.getInstance().getBoolProperty("workbench.table.row.height.prefer.lnf", true);
+    this.ignoreLNFRowHeight = !Settings.getInstance().getBoolProperty("workbench.table.row.height.prefer.lnf", true);
 
     Settings.getInstance().addFontChangedListener(this);
     Settings.getInstance().registerDateFormatChangeListener(this);
@@ -765,7 +766,7 @@ public class WbTable
   @SuppressWarnings("deprecation")
   private void calculateGlobalRowHeight()
   {
-    if (honorLNFRowHeight)
+    if (!ignoreLNFRowHeight)
     {
       UIDefaults def = UIManager.getDefaults();
       int height = def.getInt("Table.rowHeight");

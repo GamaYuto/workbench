@@ -36,11 +36,15 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSeparator;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.border.MatteBorder;
 
 import workbench.log.CallerInfo;
 import workbench.log.LogMgr;
+import workbench.resource.IconMgr;
 import workbench.resource.ResourceMgr;
 import workbench.resource.Settings;
 
@@ -118,13 +122,13 @@ public class ErdPanel
     scroll.getHorizontalScrollBar().setUnitIncrement(24);
     scroll.setBorder(WbSwingUtilities.EMPTY_BORDER);
 
-    reloadButton = createButton("LblErdReload", () -> load());
-    JButton zoomOut = createButton("-", "LblErdZoomOut", () -> canvas.setZoom(canvas.getZoom() / 1.25));
-    JButton zoomIn = createButton("+", "LblErdZoomIn", () -> canvas.setZoom(canvas.getZoom() * 1.25));
-    JButton zoomReset = createButton("100%", "LblErdZoomReset", () -> canvas.setZoom(1.0));
-    JButton fit = createButton("LblErdFit", () -> fitToWindow());
-    JButton arrange = createButton("LblErdArrange", () -> canvas.relayout());
-    JButton save = createButton("LblErdSaveImage", () -> saveAsImage());
+    reloadButton = createButton(ResourceMgr.getString("LblErdReload"), "refresh", "LblErdReload", () -> load());
+    JButton zoomOut = createButton(null, "erd_zoom_out", "LblErdZoomOut", () -> canvas.setZoom(canvas.getZoom() / 1.25));
+    JButton zoomIn = createButton(null, "erd_zoom_in", "LblErdZoomIn", () -> canvas.setZoom(canvas.getZoom() * 1.25));
+    JButton zoomReset = createButton("100%", null, "LblErdZoomReset", () -> canvas.setZoom(1.0));
+    JButton fit = createButton(ResourceMgr.getString("LblErdFit"), "erd_fit", "LblErdFit", () -> fitToWindow());
+    JButton arrange = createButton(ResourceMgr.getString("LblErdArrange"), "erd_arrange", "LblErdArrange", () -> canvas.relayout());
+    JButton save = createButton(ResourceMgr.getString("LblErdSaveImage"), "erd_image", "LblErdSaveImage", () -> saveAsImage());
 
     zoomLabel = new JLabel(formatZoom(1.0));
     keysOnly = new JCheckBox(ResourceMgr.getString("LblErdKeysOnly"));
@@ -137,15 +141,25 @@ public class ErdPanel
       canvas.setKeyColumnsOnly(keysOnly.isSelected());
     });
 
-    JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 2));
+    zoomLabel.setHorizontalAlignment(SwingConstants.CENTER);
+    zoomLabel.setPreferredSize(new Dimension(zoomLabel.getFontMetrics(zoomLabel.getFont()).stringWidth("1000 %") + 8, zoomLabel.getPreferredSize().height));
+
+    JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 4));
+    Color border = UIManager.getColor("Component.borderColor");
+    if (border == null) border = UIManager.getColor("Separator.foreground");
+    if (border == null) border = Color.LIGHT_GRAY;
+    toolbar.setBorder(new MatteBorder(0, 0, 1, 0, border));
     toolbar.add(reloadButton);
+    toolbar.add(createSeparator());
     toolbar.add(zoomOut);
     toolbar.add(zoomLabel);
     toolbar.add(zoomIn);
     toolbar.add(zoomReset);
     toolbar.add(fit);
+    toolbar.add(createSeparator());
     toolbar.add(arrange);
     toolbar.add(keysOnly);
+    toolbar.add(createSeparator());
     toolbar.add(save);
 
     status = new JLabel(" ");
@@ -170,18 +184,28 @@ public class ErdPanel
     });
   }
 
-  private JButton createButton(String key, Runnable action)
-  {
-    return createButton(ResourceMgr.getString(key), key, action);
-  }
-
-  private JButton createButton(String text, String tooltipKey, Runnable action)
+  /**
+   * Creates a flat button for the toolbar. Either the text or the icon can be null.
+   */
+  private JButton createButton(String text, String iconName, String tooltipKey, Runnable action)
   {
     JButton button = new JButton(text);
+    if (iconName != null)
+    {
+      button.setIcon(IconMgr.getInstance().getToolbarIcon(iconName));
+    }
+    button.putClientProperty("JButton.buttonType", "toolBarButton");
     button.setToolTipText(ResourceMgr.getDescription(tooltipKey));
     button.setFocusable(false);
     button.addActionListener(e -> action.run());
     return button;
+  }
+
+  private static JSeparator createSeparator()
+  {
+    JSeparator sep = new JSeparator(SwingConstants.VERTICAL);
+    sep.setPreferredSize(new Dimension(6, 20));
+    return sep;
   }
 
   private static String formatZoom(double zoom)

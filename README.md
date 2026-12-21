@@ -131,6 +131,8 @@ JSch (SSH), FlatLaf (apariencia), Apache POI y SODS (Excel y OpenDocument), Apac
 
 Las versiones exactas están en [`pom.xml`](pom.xml).
 
+Los iconos de la interfaz son de [Lucide](https://lucide.dev) (licencia ISC, ver [`LUCIDE-LICENSE.txt`](src/main/resources/workbench/resource/images/LUCIDE-LICENSE.txt)).
+
 ## Idiomas
 
 Los textos de la interfaz y la ayuda de los comandos están disponibles en inglés y alemán (`src/main/resources/language`).

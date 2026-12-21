@@ -17,6 +17,7 @@
  */
 package workbench.gui.dbobjects.erd;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
@@ -26,19 +27,24 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import javax.swing.JComponent;
 import javax.swing.JViewport;
@@ -62,11 +68,18 @@ public class ErdCanvas
   public static final double MAX_ZOOM = 4.0;
 
   private static final double MARGIN = 30;
-  private static final double CELL_PADDING_X = 8;
-  private static final double HEADER_PADDING_Y = 5;
-  private static final double MIN_TABLE_WIDTH = 140;
+  private static final double CELL_PADDING_X = 10;
+  private static final double HEADER_PADDING_Y = 7;
+  private static final double ROW_PADDING_Y = 3;
+  private static final double MIN_TABLE_WIDTH = 160;
   private static final double MAX_TABLE_WIDTH = 420;
-  private static final double COLUMN_GAP = 16;
+  private static final double COLUMN_GAP = 18;
+  private static final double CORNER_RADIUS = 10;
+  private static final double BADGE_WIDTH = 22;
+  private static final double BADGE_GAP = 8;
+  private static final double HEADER_ICON_WIDTH = 13;
+  private static final double HEADER_ICON_GAP = 7;
+  private static final double GRID_SIZE = 24;
   private static final double MIN_ROUTE_GAP = 12;
   private static final double CHANNEL_OFFSET = 16;
   private static final int MAX_IMAGE_SIZE = 12000;
@@ -79,6 +92,7 @@ public class ErdCanvas
   private Font headerFont;
   private Font nameFont;
   private Font typeFont;
+  private Font badgeFont;
   private double rowHeight;
   private double headerHeight;
 
@@ -221,8 +235,19 @@ public class ErdCanvas
     if (base == null) base = UIManager.getFont("Label.font");
     if (base == null) base = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
     nameFont = base.deriveFont(Font.PLAIN);
-    headerFont = base.deriveFont(Font.BOLD);
-    typeFont = base.deriveFont(Font.ITALIC, Math.max(8f, base.getSize2D() - 1f));
+
+    // the tab font of the modern look is a semibold font, otherwise fall back to a bold font
+    Font semibold = UIManager.getFont("TabbedPane.font");
+    if (semibold != null && semibold.getName().toLowerCase().contains("semibold"))
+    {
+      headerFont = semibold.deriveFont(base.getSize2D());
+    }
+    else
+    {
+      headerFont = base.deriveFont(Font.BOLD);
+    }
+    typeFont = base.deriveFont(Font.PLAIN, Math.max(8f, base.getSize2D() - 1f));
+    badgeFont = base.deriveFont(Font.BOLD, Math.max(7f, base.getSize2D() - 3f));
   }
 
   private static Graphics2D createMeasureGraphics()
@@ -262,17 +287,17 @@ public class ErdCanvas
       FontMetrics headerMetrics = g.getFontMetrics(headerFont);
       FontMetrics typeMetrics = g.getFontMetrics(typeFont);
 
-      rowHeight = nameMetrics.getHeight() + 3;
+      rowHeight = nameMetrics.getHeight() + 2 * ROW_PADDING_Y;
       headerHeight = headerMetrics.getHeight() + 2 * HEADER_PADDING_Y;
-      double markerWidth = nameMetrics.stringWidth("PK ") + 4;
 
       for (ErdTable table : model.getTables())
       {
-        double width = headerMetrics.stringWidth(table.getName()) + 2 * CELL_PADDING_X;
+        double width = headerMetrics.stringWidth(table.getName()) + HEADER_ICON_WIDTH + HEADER_ICON_GAP + 2 * CELL_PADDING_X;
         List<ErdColumn> columns = getVisibleColumns(table);
+        double markerWidth = getMarkerWidth(columns);
         for (ErdColumn col : columns)
         {
-          double w = markerWidth + nameMetrics.stringWidth(col.getName()) + COLUMN_GAP + typeMetrics.stringWidth(col.getType()) + 2 * CELL_PADDING_X;
+          double w = markerWidth + nameMetrics.stringWidth(col.getName()) + COLUMN_GAP + typeMetrics.stringWidth(shortType(col.getType())) + 2 * CELL_PADDING_X;
           width = Math.max(width, w);
         }
         width = Math.min(MAX_TABLE_WIDTH, Math.max(MIN_TABLE_WIDTH, Math.ceil(width)));
@@ -284,6 +309,39 @@ public class ErdCanvas
     {
       g.dispose();
     }
+  }
+
+  /**
+   * The space that is reserved in front of the column names for the PK/FK labels.
+   * Tables without key columns do not need it.
+   */
+  private static double getMarkerWidth(List<ErdColumn> columns)
+  {
+    for (ErdColumn col : columns)
+    {
+      if (col.isKeyColumn()) return BADGE_WIDTH + BADGE_GAP;
+    }
+    return 0;
+  }
+
+  /**
+   * Shortens the type names that the databases report, e.g. "CHARACTER VARYING(60)" becomes "varchar(60)".
+   */
+  static String shortType(String type)
+  {
+    if (type == null) return "";
+    String t = type.trim().toLowerCase();
+    t = t.replace("national character varying", "nvarchar");
+    t = t.replace("character varying", "varchar");
+    t = t.replace("national character", "nchar");
+    t = t.replace("character", "char");
+    t = t.replace("double precision", "double");
+    t = t.replace("timestamp without time zone", "timestamp");
+    t = t.replace("timestamp with time zone", "timestamptz");
+    t = t.replace("time without time zone", "time");
+    t = t.replace("time with time zone", "timetz");
+    t = t.replace("integer", "int");
+    return t;
   }
   // </editor-fold>
 
@@ -600,31 +658,47 @@ public class ErdCanvas
   private static class Palette
   {
     Color background;
-    Color tableBackground;
+    Color grid;
+    Color card;
+    Color cardBorder;
     Color header;
     Color headerText;
+    Color headerIcon;
     Color externalHeader;
+    Color externalText;
+    Color divider;
     Color text;
     Color mutedText;
-    Color border;
     Color line;
-    Color highlight;
-    Color key;
+    Color accent;
+    Color pkBackground;
+    Color pkText;
+    Color fkBackground;
+    Color fkText;
+    Color shadow;
 
     static Palette light()
     {
       Palette p = new Palette();
-      p.background = Color.WHITE;
-      p.tableBackground = new Color(0xFAFAFA);
-      p.header = new Color(0x3C6EA5);
-      p.headerText = Color.WHITE;
-      p.externalHeader = new Color(0x7F8C99);
-      p.text = new Color(0x1F2328);
-      p.mutedText = new Color(0x6A737D);
-      p.border = new Color(0x8A94A0);
-      p.line = new Color(0x5C6670);
-      p.highlight = new Color(0xD9480F);
-      p.key = new Color(0xB07A00);
+      p.background = new Color(0xF6F7F9);
+      p.grid = new Color(0xDDE1E7);
+      p.card = Color.WHITE;
+      p.cardBorder = new Color(0xD3D9E1);
+      p.header = new Color(0xEAF1FB);
+      p.headerText = new Color(0x1F2937);
+      p.headerIcon = new Color(0x2F7BD6);
+      p.externalHeader = new Color(0xF0F1F4);
+      p.externalText = new Color(0x4B5563);
+      p.divider = new Color(0xDDE3EB);
+      p.text = new Color(0x1F2937);
+      p.mutedText = new Color(0x6B7280);
+      p.line = new Color(0x8793A6);
+      p.accent = new Color(0x2F7BD6);
+      p.pkBackground = new Color(0xFCEFC7);
+      p.pkText = new Color(0x8A5A00);
+      p.fkBackground = new Color(0xDCEAFB);
+      p.fkText = new Color(0x1F5FBF);
+      p.shadow = new Color(0x0F172A);
       return p;
     }
 
@@ -632,16 +706,24 @@ public class ErdCanvas
     {
       Palette p = new Palette();
       p.background = new Color(0x1E1F22);
-      p.tableBackground = new Color(0x2B2D30);
-      p.header = new Color(0x2F5F95);
-      p.headerText = new Color(0xF0F3F6);
-      p.externalHeader = new Color(0x55606B);
+      p.grid = new Color(0x2C2E33);
+      p.card = new Color(0x2B2D30);
+      p.cardBorder = new Color(0x44474D);
+      p.header = new Color(0x33425A);
+      p.headerText = new Color(0xE6EAF0);
+      p.headerIcon = new Color(0x6AA5E8);
+      p.externalHeader = new Color(0x34363B);
+      p.externalText = new Color(0xAEB5BF);
+      p.divider = new Color(0x3C3F45);
       p.text = new Color(0xDFE1E5);
       p.mutedText = new Color(0x8B949E);
-      p.border = new Color(0x5A5D63);
-      p.line = new Color(0x9AA4AF);
-      p.highlight = new Color(0xFF8A4C);
-      p.key = new Color(0xE0B040);
+      p.line = new Color(0x7C8797);
+      p.accent = new Color(0x5C9DEB);
+      p.pkBackground = new Color(0x4A3C14);
+      p.pkText = new Color(0xE9C46A);
+      p.fkBackground = new Color(0x1F3A5F);
+      p.fkText = new Color(0x7FB2F0);
+      p.shadow = Color.BLACK;
       return p;
     }
   }
@@ -652,8 +734,7 @@ public class ErdCanvas
     if (bg == null) bg = UIManager.getColor("Panel.background");
     if (bg == null) return Palette.light();
     double luminance = 0.2126 * bg.getRed() + 0.7152 * bg.getGreen() + 0.0722 * bg.getBlue();
-    Palette p = luminance < 110 ? Palette.dark() : Palette.light();
-    return p;
+    return luminance < 110 ? Palette.dark() : Palette.light();
   }
 
   @Override
@@ -666,7 +747,9 @@ public class ErdCanvas
       g2.setColor(palette.background);
       g2.fillRect(0, 0, getWidth(), getHeight());
       applyHints(g2);
+      Rectangle visible = g2.getClipBounds();
       g2.scale(zoom, zoom);
+      paintGrid(g2, palette, visible);
       paintDiagram(g2, palette, hoverTable == null ? dragTable : hoverTable);
     }
     finally
@@ -675,34 +758,96 @@ public class ErdCanvas
     }
   }
 
+  /**
+   * Draws the dots in the background (only in the area that is visible).
+   */
+  private void paintGrid(Graphics2D g2, Palette palette, Rectangle visible)
+  {
+    if (zoom < 0.35) return;
+    if (visible == null) visible = new Rectangle(0, 0, getWidth(), getHeight());
+
+    double startX = Math.floor(visible.x / zoom / GRID_SIZE) * GRID_SIZE;
+    double startY = Math.floor(visible.y / zoom / GRID_SIZE) * GRID_SIZE;
+    double endX = (visible.x + visible.width) / zoom;
+    double endY = (visible.y + visible.height) / zoom;
+
+    g2.setColor(palette.grid);
+    Rectangle2D.Double dot = new Rectangle2D.Double();
+    for (double y = startY; y <= endY; y += GRID_SIZE)
+    {
+      for (double x = startX; x <= endX; x += GRID_SIZE)
+      {
+        dot.setRect(x - 0.75, y - 0.75, 1.5, 1.5);
+        g2.fill(dot);
+      }
+    }
+  }
+
   private void paintDiagram(Graphics2D g2, Palette palette, ErdTable highlighted)
   {
     initFonts();
     if (rowHeight == 0) measureTables();
 
-    Map<ErdRelation, List<Point2D>> allRoutes = getRoutes();
-    float lineWidth = 1.2f;
-    for (ErdRelation rel : model.getRelations())
+    // when a table is highlighted, the tables that are connected to it stay visible and everything else is dimmed
+    Set<ErdTable> related = new HashSet<>();
+    if (highlighted != null)
     {
-      boolean emphasize = highlighted != null && (rel.getChild() == highlighted || rel.getParent() == highlighted);
-      g2.setColor(emphasize ? palette.highlight : palette.line);
-      g2.setStroke(new BasicStroke(emphasize ? lineWidth * 1.8f : lineWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-      drawRelation(g2, allRoutes.get(rel));
+      related.add(highlighted);
+      for (ErdRelation rel : model.getRelations())
+      {
+        if (rel.getChild() == highlighted) related.add(rel.getParent());
+        else if (rel.getParent() == highlighted) related.add(rel.getChild());
+      }
+    }
+
+    Map<ErdRelation, List<Point2D>> allRoutes = getRoutes();
+
+    // the lines of the highlighted table are drawn last, so that they are on top of the others
+    for (int pass = 0; pass < 2; pass++)
+    {
+      for (ErdRelation rel : model.getRelations())
+      {
+        boolean emphasize = highlighted != null && (rel.getChild() == highlighted || rel.getParent() == highlighted);
+        if (emphasize != (pass == 1)) continue;
+        boolean dimmed = highlighted != null && !emphasize;
+        g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, dimmed ? 0.3f : 1f));
+        g2.setColor(emphasize ? palette.accent : palette.line);
+        g2.setStroke(new BasicStroke(emphasize ? 2f : 1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        drawRelation(g2, allRoutes.get(rel));
+      }
     }
 
     for (ErdTable table : model.getTables())
     {
+      boolean dimmed = highlighted != null && !related.contains(table);
+      g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, dimmed ? 0.45f : 1f));
       drawTable(g2, palette, table, table == highlighted);
     }
+    g2.setComposite(AlphaComposite.SrcOver);
   }
 
   private void drawRelation(Graphics2D g2, List<Point2D> points)
   {
     if (points == null || points.size() < 2) return;
-    for (int i=0; i < points.size() - 1; i++)
+
+    // a line with rounded corners
+    Path2D.Double path = new Path2D.Double();
+    Point2D first = points.get(0);
+    path.moveTo(first.getX(), first.getY());
+    for (int i=1; i < points.size() - 1; i++)
     {
-      g2.draw(new Line2D.Double(points.get(i), points.get(i + 1)));
+      Point2D before = points.get(i - 1);
+      Point2D corner = points.get(i);
+      Point2D after = points.get(i + 1);
+      double radius = Math.min(8, Math.min(before.distance(corner), corner.distance(after)) / 2);
+      double[] in = direction(before, corner);
+      double[] out = direction(corner, after);
+      path.lineTo(corner.getX() - in[0] * radius, corner.getY() - in[1] * radius);
+      path.quadTo(corner.getX(), corner.getY(), corner.getX() + out[0] * radius, corner.getY() + out[1] * radius);
     }
+    Point2D last = points.get(points.size() - 1);
+    path.lineTo(last.getX(), last.getY());
+    g2.draw(path);
 
     // "many" side (the table with the foreign key): crow's foot
     Point2D start = points.get(0);
@@ -741,27 +886,47 @@ public class ErdCanvas
     double w = table.getWidth();
     double h = table.getHeight();
 
-    RoundRectangle2D outline = new RoundRectangle2D.Double(x, y, w, h, 8, 8);
-    g2.setColor(palette.tableBackground);
+    RoundRectangle2D outline = new RoundRectangle2D.Double(x, y, w, h, CORNER_RADIUS, CORNER_RADIUS);
+
+    // soft shadow
+    for (int i=1; i <= 3; i++)
+    {
+      int alpha = Math.max(4, (highlighted ? 30 : 18) - (i - 1) * 6);
+      g2.setColor(new Color(palette.shadow.getRed(), palette.shadow.getGreen(), palette.shadow.getBlue(), alpha));
+      g2.fill(new RoundRectangle2D.Double(x - i + 1, y + i, w + 2 * i - 2, h + 1, CORNER_RADIUS + i, CORNER_RADIUS + i));
+    }
+
+    g2.setColor(palette.card);
     g2.fill(outline);
 
-    // header
-    g2.setClip(outline);
-    g2.setColor(table.isExternal() ? palette.externalHeader : palette.header);
+    boolean external = table.isExternal();
+    Shape oldClip = g2.getClip();
+    g2.clip(outline);
+    g2.setColor(external ? palette.externalHeader : palette.header);
     g2.fill(new Rectangle2D.Double(x, y, w, headerHeight));
-    g2.setClip(null);
+    g2.setClip(oldClip);
 
+    List<ErdColumn> columns = getVisibleColumns(table);
+    if (!columns.isEmpty())
+    {
+      g2.setColor(palette.divider);
+      g2.setStroke(new BasicStroke(1f));
+      g2.draw(new Line2D.Double(x, y + headerHeight, x + w, y + headerHeight));
+    }
+
+    // header: icon and name of the table
+    drawTableIcon(g2, x + CELL_PADDING_X, y + (headerHeight - 11) / 2, external ? palette.externalText : palette.headerIcon);
     g2.setFont(headerFont);
     FontMetrics hm = g2.getFontMetrics();
-    g2.setColor(palette.headerText);
-    g2.drawString(fit(table.getName(), hm, w - 2 * CELL_PADDING_X), (float)(x + CELL_PADDING_X), (float)(y + HEADER_PADDING_Y + hm.getAscent()));
+    g2.setColor(external ? palette.externalText : palette.headerText);
+    double headerTextX = x + CELL_PADDING_X + HEADER_ICON_WIDTH + HEADER_ICON_GAP;
+    g2.drawString(fit(table.getName(), hm, x + w - CELL_PADDING_X - headerTextX), (float)headerTextX, (float)(y + HEADER_PADDING_Y + hm.getAscent()));
 
     g2.setFont(nameFont);
     FontMetrics nm = g2.getFontMetrics();
     FontMetrics tm = g2.getFontMetrics(typeFont);
-    double markerWidth = nm.stringWidth("PK ") + 4;
+    double markerWidth = getMarkerWidth(columns);
 
-    List<ErdColumn> columns = getVisibleColumns(table);
     double rowY = y + headerHeight;
     for (ErdColumn col : columns)
     {
@@ -769,12 +934,11 @@ public class ErdCanvas
 
       if (col.isPrimaryKey() || col.isForeignKey())
       {
-        g2.setFont(nameFont);
-        g2.setColor(palette.key);
-        g2.drawString(col.isPrimaryKey() ? "PK" : "FK", (float)(x + CELL_PADDING_X), (float)baseline);
+        drawKeyBadge(g2, palette, col.isPrimaryKey(), x + CELL_PADDING_X, rowY + rowHeight / 2);
       }
 
-      double typeWidth = tm.stringWidth(col.getType());
+      String columnType = shortType(col.getType());
+      double typeWidth = tm.stringWidth(columnType);
       double available = w - 2 * CELL_PADDING_X - markerWidth;
       double nameWidth = Math.min(nm.stringWidth(col.getName()), Math.max(20, available - typeWidth - COLUMN_GAP));
 
@@ -787,15 +951,45 @@ public class ErdCanvas
       {
         g2.setFont(typeFont);
         g2.setColor(palette.mutedText);
-        String type = fit(col.getType(), tm, typeSpace);
+        String type = fit(columnType, tm, typeSpace);
         g2.drawString(type, (float)(x + w - CELL_PADDING_X - tm.stringWidth(type)), (float)baseline);
       }
       rowY += rowHeight;
     }
 
-    g2.setColor(highlighted ? palette.highlight : palette.border);
-    g2.setStroke(new BasicStroke(highlighted ? 2f : 1f));
+    g2.setColor(highlighted ? palette.accent : palette.cardBorder);
+    g2.setStroke(new BasicStroke(highlighted ? 1.8f : 1f));
     g2.draw(outline);
+  }
+
+  /**
+   * Draws the small "PK" or "FK" label in front of a column.
+   */
+  private void drawKeyBadge(Graphics2D g2, Palette palette, boolean primaryKey, double x, double centerY)
+  {
+    FontMetrics bm = g2.getFontMetrics(badgeFont);
+    double height = bm.getHeight() + 2;
+    double top = centerY - height / 2;
+    g2.setColor(primaryKey ? palette.pkBackground : palette.fkBackground);
+    g2.fill(new RoundRectangle2D.Double(x, top, BADGE_WIDTH, height, 6, 6));
+
+    String label = primaryKey ? "PK" : "FK";
+    g2.setFont(badgeFont);
+    g2.setColor(primaryKey ? palette.pkText : palette.fkText);
+    g2.drawString(label, (float)(x + (BADGE_WIDTH - bm.stringWidth(label)) / 2), (float)(top + 1 + bm.getAscent()));
+  }
+
+  /**
+   * Draws a very small table (frame, header line and one column line) in front of the table name.
+   */
+  private void drawTableIcon(Graphics2D g2, double x, double y, Color color)
+  {
+    double h = 11;
+    g2.setColor(color);
+    g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g2.draw(new RoundRectangle2D.Double(x, y, HEADER_ICON_WIDTH, h, 3, 3));
+    g2.draw(new Line2D.Double(x, y + 3.6, x + HEADER_ICON_WIDTH, y + 3.6));
+    g2.draw(new Line2D.Double(x + HEADER_ICON_WIDTH / 2, y + 3.6, x + HEADER_ICON_WIDTH / 2, y + h));
   }
 
   /**
@@ -840,7 +1034,7 @@ public class ErdCanvas
     try
     {
       Palette palette = Palette.light();
-      g2.setColor(palette.background);
+      g2.setColor(Color.WHITE);
       g2.fillRect(0, 0, image.getWidth(), image.getHeight());
       applyHints(g2);
       g2.scale(s, s);

@@ -77,6 +77,21 @@ public class ErdCanvasTest
   }
 
   @Test
+  public void testShortType()
+  {
+    assertEquals("varchar(60)", ErdCanvas.shortType("CHARACTER VARYING(60)"));
+    assertEquals("char(3)", ErdCanvas.shortType("CHARACTER(3)"));
+    assertEquals("int", ErdCanvas.shortType("INTEGER"));
+    assertEquals("bigint", ErdCanvas.shortType("BIGINT"));
+    assertEquals("numeric(12,2)", ErdCanvas.shortType("NUMERIC(12,2)"));
+    assertEquals("double", ErdCanvas.shortType("DOUBLE PRECISION"));
+    assertEquals("timestamp", ErdCanvas.shortType("TIMESTAMP WITHOUT TIME ZONE"));
+    assertEquals("timestamptz", ErdCanvas.shortType("TIMESTAMP WITH TIME ZONE"));
+    assertEquals("nvarchar(20)", ErdCanvas.shortType("NATIONAL CHARACTER VARYING(20)"));
+    assertEquals("", ErdCanvas.shortType(null));
+  }
+
+  @Test
   public void testRenderEmptyModel()
   {
     ErdCanvas canvas = new ErdCanvas();

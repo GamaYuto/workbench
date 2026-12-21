@@ -38,6 +38,12 @@ import java.util.Set;
  */
 public class ErdLayout
 {
+  /**
+   * The distance between the upper left corner of the diagram and the first table,
+   * so that the shadow and the border of the first tables are not cut off.
+   */
+  public static final double ORIGIN = 24;
+
   private static final int SWEEPS = 4;
 
   private final double horizontalGap;
@@ -243,14 +249,14 @@ public class ErdLayout
     }
     double targetWidth = Math.max(widest, Math.sqrt(area) * 1.6);
 
-    double x = 0;
-    double y = 0;
+    double x = ORIGIN;
+    double y = ORIGIN;
     double rowHeight = 0;
     for (Block block : blocks)
     {
-      if (x > 0 && x + block.width > targetWidth)
+      if (x > ORIGIN && x - ORIGIN + block.width > targetWidth)
       {
-        x = 0;
+        x = ORIGIN;
         y += rowHeight + verticalGap * 1.5;
         rowHeight = 0;
       }

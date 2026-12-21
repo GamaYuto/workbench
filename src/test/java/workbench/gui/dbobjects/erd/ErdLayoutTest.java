@@ -73,6 +73,25 @@ public class ErdLayoutTest
   }
 
   @Test
+  public void testTablesDoNotTouchTheEdge()
+  {
+    ErdModel model = new ErdModel();
+    ErdTable country = table(model, "country");
+    ErdTable city = table(model, "city");
+    ErdTable lonely = table(model, "lonely");
+    reference(model, city, country);
+
+    new ErdLayout().layout(model);
+
+    for (ErdTable tbl : model.getTables())
+    {
+      assertTrue(tbl.getX() >= ErdLayout.ORIGIN, tbl + " is too close to the left edge");
+      assertTrue(tbl.getY() >= ErdLayout.ORIGIN, tbl + " is too close to the upper edge");
+    }
+    assertNotNull(lonely);
+  }
+
+  @Test
   public void testParentsAreAboveChildren()
   {
     ErdModel model = new ErdModel();
