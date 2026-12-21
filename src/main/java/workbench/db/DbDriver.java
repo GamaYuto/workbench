@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 
+import workbench.dbms.ibm.InformixConnectionDefaults;
 import workbench.dbms.mssql.NativeLibraryClassLoader;
 import workbench.dbms.postgres.PostgresUtil;
 import workbench.log.CallerInfo;
@@ -462,6 +463,9 @@ public class DbDriver
         // see: https://bugs.mysql.com/bug.php?id=65213
         props.setProperty("useInformationSchema", "true");
       }
+
+      // the Informix driver only fetches 4096 bytes per round trip by default
+      InformixConnectionDefaults.applyDefaults(url, props);
 
       setAppInfo(props, url.toLowerCase(), id, user);
 
