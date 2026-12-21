@@ -266,7 +266,7 @@ public class SqlPanel
     MainPanel, Exporter, DbUpdater, Interruptable, Commitable,
     JobErrorHandler, ExecutionController, ResultLogger, ParameterPrompter, DbExecutionNotifier,
     FilenameChangeListener, ResultReceiver, MacroClient, Moveable, TabCloser, StatusBar, ToolWindowManager, OutputPrinter, PanelReloader,
-    ScriptErrorHandler
+    ScriptErrorHandler, LoadMoreHandler
 {
   //<editor-fold defaultstate="collapsed" desc=" Variables ">
   protected EditorPanel editor;
@@ -2378,7 +2378,34 @@ public class SqlPanel
     }
   }
 
+  /**
+   * Re-runs the query of the given result panel with a new row limit.
+   *
+   * Called from the {@link RowLimitBar} when the user wants to load more rows.
+   */
+  @Override
+  public void reloadWithMaxRows(final DwPanel panel, final int maxRows)
+  {
+    if (panel == null) return;
+    if (isConnectionBusy()) return;
+
+    int index = resultTab.indexOfComponent(panel);
+    if (!confirmDiscardChanges(index, true)) return;
+
+    this.executionThread = WbThread.startVirtualThread(getThreadId(), () -> {runCurrentSql(panel, maxRows);});
+  }
+
   private void runCurrentSql(DwPanel dataPanel)
+  {
+    runCurrentSql(dataPanel, -1);
+  }
+
+  /**
+   * Re-runs the query of the given panel.
+   *
+   * @param maxRows the row limit to use, -1 to use the limit from the status bar.
+   */
+  private void runCurrentSql(DwPanel dataPanel, int maxRows)
   {
     if (isConnectionBusy()) return;
     if (dataPanel == null) return;
@@ -2393,7 +2420,14 @@ public class SqlPanel
 
     try
     {
-      dataPanel.runCurrentSql(true, this);
+      if (maxRows < 0)
+      {
+        dataPanel.runCurrentSql(true, this);
+      }
+      else
+      {
+        dataPanel.runCurrentSqlWithMaxRows(maxRows, this);
+      }
       TableAnnotationProcessor processor = new TableAnnotationProcessor();
       WbSwingUtilities.invoke(() ->
       {
@@ -4140,6 +4174,7 @@ public class SqlPanel
     }
     data.setUpdateHandler(this);
     data.setSqlInfoEnabled(true);
+    data.setLoadMoreHandler(this);
 
     if (enableNavigation)
     {

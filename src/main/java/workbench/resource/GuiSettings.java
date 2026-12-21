@@ -567,9 +567,17 @@ public class GuiSettings
     Settings.getInstance().setProperty("workbench.gui.keep.currentsql.selection", flag);
   }
 
+  /**
+   * The default row limit for new SQL panels.
+   *
+   * A forgotten SELECT on a big table would otherwise load all rows into memory.
+   * The user can load more rows (or all rows) from the bar below the result.
+   */
+  public static final int DEFAULT_MAX_ROWS = 5000;
+
   public static int getDefaultMaxRows()
   {
-    return Settings.getInstance().getIntProperty("workbench.gui.data.maxrows", 0);
+    return Settings.getInstance().getIntProperty("workbench.gui.data.maxrows", DEFAULT_MAX_ROWS);
   }
 
   public static void setDefaultMaxRows(int rows)

@@ -158,6 +158,13 @@ public class DwPanel
   private boolean disconnected;
   private boolean wasReUsed;
   private boolean locked;
+  private RowLimitBar rowLimitBar;
+
+  /**
+   * The row limit that was used to retrieve the current data.
+   * -1 means the limit from the status bar was used.
+   */
+  private int usedMaxRows = -1;
   private boolean setReadOnlyIconPending;
 
   public DwPanel()
@@ -830,6 +837,23 @@ public class DwPanel
     return this.statusBar.getMaxRows();
   }
 
+  /**
+   * Returns the row limit that was used to retrieve the data currently displayed.
+   */
+  public int getUsedMaxRows()
+  {
+    if (usedMaxRows > -1) return usedMaxRows;
+    return getMaxRows();
+  }
+
+  /**
+   * Enables the "load more" bar that is displayed when the row limit was reached.
+   */
+  public void setLoadMoreHandler(LoadMoreHandler handler)
+  {
+    rowLimitBar.setHandler(handler, this);
+  }
+
   public void setMaxRows(int aMax)
   {
     this.statusBar.setMaxRows(aMax);
@@ -918,10 +942,8 @@ public class DwPanel
 
     WbSwingUtilities.invokeLater(() ->
     {
-      if (GuiSettings.getShowMaxRowsReached())
-      {
-        checkLimitReachedDisplay();
-      }
+      // this also shows or hides the "load more" bar
+      checkLimitReachedDisplay();
       if (showSQLAsTooltip)
       {
         showGeneratingSQLAsTooltip(); // re-create the tooltip because it contains the last execution time
@@ -941,6 +963,47 @@ public class DwPanel
   public boolean runQuery(String aSql, boolean respectMaxRows, ResultLogger logger)
     throws SQLException, Exception
   {
+    return runQuery(aSql, respectMaxRows ? -1 : 0, logger);
+  }
+
+  /**
+   * Re-runs the current query with the given row limit.
+   *
+   * @param maxRows the row limit to use, 0 means no limit
+   */
+  public void runCurrentSqlWithMaxRows(int maxRows, ResultLogger logger)
+    throws SQLException, Exception
+  {
+    DataStore ds = getDataStore();
+    if (ds == null) return;
+    String generatingSql = ds.getGeneratingSql();
+    if (generatingSql == null) return;
+
+    final NamedSortDefinition sort = this.dataTable.getCurrentSort();
+    runQuery(generatingSql, Math.max(0, maxRows), logger);
+    if (sort != null)
+    {
+      setSortDefinition(sort);
+    }
+
+    WbSwingUtilities.invokeLater(() ->
+    {
+      checkLimitReachedDisplay();
+      if (showSQLAsTooltip)
+      {
+        showGeneratingSQLAsTooltip();
+      }
+    });
+  }
+
+  /**
+   * Execute the given SQL statement and display the result.
+   *
+   * @param maxRows the row limit to use, -1 to use the limit from the status bar, 0 for no limit
+   */
+  private boolean runQuery(String aSql, int maxRows, ResultLogger logger)
+    throws SQLException, Exception
+  {
     if (this.stmtRunner == null) this.createStatementRunner();
 
     boolean success = false;
@@ -954,7 +1017,8 @@ public class DwPanel
       });
 
       this.sql = aSql;
-      int max = (respectMaxRows ? this.statusBar.getMaxRows() : 0);
+      int max = (maxRows < 0 ? this.statusBar.getMaxRows() : maxRows);
+      this.usedMaxRows = max;
       int timeout = this.statusBar.getQueryTimeout();
 
       this.stmtRunner.setMaxRows(max);
@@ -1044,11 +1108,11 @@ public class DwPanel
     {
       if (this.showLoadProgress)
       {
-        newData = new DataStore(result, true, this.genericRowMonitor, this.getMaxRows(), this.dbConnection);
+        newData = new DataStore(result, true, this.genericRowMonitor, this.getUsedMaxRows(), this.dbConnection);
       }
       else
       {
-        newData = new DataStore(result, true, null, this.getMaxRows(), this.dbConnection);
+        newData = new DataStore(result, true, null, this.getUsedMaxRows(), this.dbConnection);
       }
       showData(newData, sql, executionTime);
     }
@@ -1128,8 +1192,15 @@ public class DwPanel
   private boolean maxRowsReached()
   {
     if (!GuiSettings.getShowMaxRowsReached()) return false;
+    return isRowLimitReached();
+  }
 
-    int maxRows = getMaxRows();
+  /**
+   * Checks if the number of rows in the result is equal to the row limit used to retrieve the data.
+   */
+  private boolean isRowLimitReached()
+  {
+    int maxRows = getUsedMaxRows();
     int rowCount = getTable().getRowCount();
 
     // Some drivers return one more row than defined by maxRows...
@@ -1211,6 +1282,11 @@ public class DwPanel
 
   public void checkLimitReachedDisplay()
   {
+    if (rowLimitBar != null)
+    {
+      rowLimitBar.update(hasResultSet && isRowLimitReached(), getUsedMaxRows());
+    }
+
     JTabbedPane tab = getTabParent();
     int index = getTabIndex(tab);
 
@@ -1471,7 +1547,12 @@ public class DwPanel
     this.scrollPane = new WbScrollPane(this.dataTable, WbSwingUtilities.EMPTY_BORDER);
     this.scrollPane.getViewport().addChangeListener(this);
 
-    this.add(this.scrollPane, BorderLayout.CENTER);
+    this.rowLimitBar = new RowLimitBar();
+    JPanel center = new JPanel(new BorderLayout());
+    center.setBorder(WbSwingUtilities.EMPTY_BORDER);
+    center.add(this.scrollPane, BorderLayout.CENTER);
+    center.add(this.rowLimitBar, BorderLayout.SOUTH);
+    this.add(center, BorderLayout.CENTER);
     this.dataTable.setBorder(WbSwingUtilities.EMPTY_BORDER);
     this.dataTable.setAdjustToColumnLabel(true);
   }
@@ -1611,6 +1692,8 @@ public class DwPanel
     selectKeys.setEnabled(false);
 
     clearWarningIcon();
+    usedMaxRows = -1;
+    if (rowLimitBar != null) rowLimitBar.update(false, 0);
     statusBar.removeSelectionIndicator(dataTable);
     lastMessage = null;
 
