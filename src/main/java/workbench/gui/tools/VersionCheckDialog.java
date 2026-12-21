@@ -37,6 +37,7 @@ import javax.swing.JLabel;
 import javax.swing.JSeparator;
 import javax.swing.SwingConstants;
 
+import workbench.resource.ForkInfo;
 import workbench.resource.ResourceMgr;
 
 import workbench.gui.WbSwingUtilities;
@@ -254,7 +255,7 @@ public class VersionCheckDialog
     {
       if (this.versionReader.success())
       {
-        this.stableVersion.setText(" " + ResourceMgr.getString("TxtBuild") + " " + this.versionReader.getStableBuildNumber() + " (" + this.versionReader.getStableBuildDate() + ")");
+        this.stableVersion.setText(" " + ForkInfo.formatVersion(this.versionReader.getStableBuildNumber(), this.versionReader.getStableBuildDate()));
         String date = this.versionReader.getDevBuildDate();
         VersionNumber nr = this.versionReader.getDevBuildNumber();
         if (date != null && nr.isValid())
@@ -286,7 +287,7 @@ public class VersionCheckDialog
         e.getButton() == MouseEvent.BUTTON1 &&
         e.getClickCount() == 1)
     {
-      BrowserLauncher.openURL("https://www.sql-workbench.eu");
+      BrowserLauncher.openURL(ForkInfo.RELEASES_URL);
     }
   }
 

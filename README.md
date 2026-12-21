@@ -5,6 +5,7 @@ SQL Workbench/J es una herramienta de consulta SQL para bases de datos, independ
 Este es el repositorio Git público del proyecto.
 
 - **Descargar esta versión (instalable): https://github.com/JNACHO2001/workbench/releases/latest**
+- Reportar un problema de esta versión: https://github.com/JNACHO2001/workbench/issues
 - Página del proyecto original: http://www.sql-workbench.eu
 - Licencia: https://www.sql-workbench.eu/manual/license.html
 - Código bajo licencia Apache 2.0 (ver [`LICENSE`](LICENSE))
@@ -40,11 +41,18 @@ No hace falta instalar nada más ni tener permisos de administrador: el programa
    - **Linux / macOS**: en una terminal, `chmod +x sqlworkbench.sh` (solo la primera vez) y luego `./sqlworkbench.sh`.
 4. Para conectarte a tu base de datos, indica el driver JDBC de ese motor en *Archivo > Administrar drivers...*.
 
-**Actualizar**: descomprime la versión nueva en otra carpeta. Tus conexiones y tu configuración se guardan fuera de la carpeta del programa, así que se conservan.
+**Actualizar**: el programa avisa cuando hay una versión nueva en las [Releases](https://github.com/JNACHO2001/workbench/releases/latest) de este repositorio (también en *Ayuda > Buscar actualizaciones*). Descomprime la versión nueva en otra carpeta. Tus conexiones y tu configuración se guardan fuera de la carpeta del programa, así que se conservan.
 
 **Desinstalar**: borra la carpeta del programa.
 
 **Si no abre**: comprueba que descomprimiste todo el zip y que tienes Java 21 o superior (`java -version`). En Windows, abre la carpeta, escribe `cmd` en la barra de direcciones, pulsa Enter y ejecuta `sqlworkbench.cmd` desde esa ventana para ver el mensaje de error. Hasta la versión 1.2.0, el programa no abría si la carpeta tenía paréntesis en el nombre (por ejemplo `sqlworkbench (1)`); está corregido desde la 1.2.1.
+
+## Novedades de la versión 1.2.2
+
+- El diseño nuevo (FlatLaf con esquinas redondeadas, barras finas y filas alternas) ya se activa en el zip publicado. En la 1.2.0 y la 1.2.1 el programa no encontraba FlatLaf en la carpeta `lib/` y arrancaba con el aspecto anterior.
+- El aviso de versiones nuevas consulta las Releases de este repositorio, no la página del proyecto original.
+- *Ayuda > Reportar un problema* y *Acerca de* llevan a este repositorio de GitHub.
+- *Acerca de* y el registro muestran el número de versión (por ejemplo "Versión 1.2.2").
 
 ## Ejecución
 
@@ -64,8 +72,8 @@ También hay scripts `download_jre.*` para descargar un JRE junto a la aplicaci�
 El proyecto puede compilarse con **Maven** (`pom.xml`) o con **Ant** (`scripts/build.xml`).
 
 ```bash
-# Con Maven (Java 21 o superior)
-mvn package
+# Con Maven (Java 21 o superior). "clean" evita que queden clases viejas en el jar.
+mvn clean package
 ```
 
 El `pom.xml` genera `sqlworkbench.jar` con `workbench.WbStarter` como clase principal. Las dependencias se esperan en la carpeta `lib/` junto al JAR.

@@ -22,14 +22,15 @@ import java.awt.event.ActionListener;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
-import java.util.Properties;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import javax.swing.Timer;
 
 import workbench.log.CallerInfo;
 import workbench.log.LogMgr;
+import workbench.resource.ForkInfo;
 import workbench.resource.ResourceMgr;
-import workbench.resource.Settings;
 
 /**
  *
@@ -65,10 +66,8 @@ public class WbVersionReader
 
   public WbVersionReader(String type, ActionListener a)
   {
-    this.userAgent = "WbUpdateCheck, " +
-      ResourceMgr.getBuildNumber().toString() + ", " + type + ", " +
-      Settings.getInstance().getLanguage().getLanguage() + ", " +
-      System.getProperty("os.name");
+    // GitHub requires a User-Agent, nothing about the user or the system is sent
+    this.userAgent = "SQLWorkbench-J-UpdateCheck/" + (ForkInfo.hasVersion() ? ForkInfo.getVersion() : "dev");
     this.client = a;
   }
 
@@ -91,30 +90,17 @@ public class WbVersionReader
     InputStream in = null;
     try
     {
-      URL url = new URL("https://www.sql-workbench.eu/release.property");
+      // The latest version of this build is published as a GitHub release
+      URL url = new URL(ForkInfo.LATEST_RELEASE_API);
 
       URLConnection conn = url.openConnection();
       conn.setRequestProperty("User-Agent", this.userAgent);
-      String referer = System.getProperty("java.version");
-      String arch = System.getProperty("sun.arch.data.model");
-      if (StringUtil.isNotBlank(arch))
-      {
-        referer += " (" + arch + "bit)";
-      }
-
-      LogMgr.logDebug(new CallerInfo(){}, "Using referer: " + referer);
-      conn.setRequestProperty("Referer", referer);
+      conn.setRequestProperty("Accept", "application/vnd.github+json");
 
       in = conn.getInputStream();
-
-      Properties props = new Properties();
-      props.load(in);
-
-      this.currentDevBuildNumber = new VersionNumber(props.getProperty("dev.build.number", null));
-      this.currentDevBuildDate = props.getProperty("dev.build.date", null);
-      this.currentStableBuildNumber = new VersionNumber(props.getProperty("release.build.number", null));
-      this.currentStableBuildDate = props.getProperty("release.build.date", null);
-      success = true;
+      String json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+      parseLatestRelease(json);
+      success = this.currentStableBuildNumber != null && this.currentStableBuildNumber.isValid();
 
       long end = System.currentTimeMillis();
       LogMgr.logDebug(new CallerInfo(){}, "Retrieving version information took " + (end - start) + "ms");
@@ -142,7 +128,38 @@ public class WbVersionReader
 
   public UpdateVersion getAvailableUpdate()
   {
+    if (ForkInfo.hasVersion())
+    {
+      return getAvailableUpdate(ForkInfo.getVersionNumber());
+    }
     return getAvailableUpdate(ResourceMgr.getBuildNumber());
+  }
+
+  /**
+   * Reads the version (tag_name, e.g. "v1.2.2") and the date (published_at) from the
+   * JSON returned by the GitHub API for the latest release.
+   */
+  void parseLatestRelease(String json)
+  {
+    this.currentDevBuildNumber = null;
+    this.currentDevBuildDate = null;
+    this.currentStableBuildNumber = null;
+    this.currentStableBuildDate = null;
+
+    Object doc = SimpleJsonParser.parse(json);
+    if (!(doc instanceof Map<?, ?> release)) return;
+
+    Object tag = release.get("tag_name");
+    if (tag != null)
+    {
+      this.currentStableBuildNumber = new VersionNumber(tag.toString());
+    }
+    Object published = release.get("published_at");
+    if (published != null)
+    {
+      String date = published.toString();
+      this.currentStableBuildDate = date.length() >= 10 ? date.substring(0, 10) : date;
+    }
   }
 
   public UpdateVersion getAvailableUpdate(VersionNumber current)

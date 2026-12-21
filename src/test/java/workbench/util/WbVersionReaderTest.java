@@ -35,4 +35,29 @@ public class WbVersionReaderTest
     UpdateVersion upd = reader.getAvailableUpdate(current);
     assertEquals(UpdateVersion.devBuild, upd);
   }
+
+  @Test
+  public void testParseGitHubRelease()
+  {
+    String json = "{\"url\": \"https://api.github.com/repos/x/y/releases/1\", \"tag_name\": \"v1.2.3\", " +
+                  "\"name\": \"SQL Workbench/J 1.2.3\", \"draft\": false, \"published_at\": \"2026-12-24T14:32:50Z\", \"assets\": []}";
+    WbVersionReader reader = new WbVersionReader((VersionNumber)null, (VersionNumber)null);
+    reader.parseLatestRelease(json);
+    assertEquals(new VersionNumber(1, 2, 3), reader.getStableBuildNumber());
+    assertEquals("2026-12-24", reader.getStableBuildDate());
+    assertNull(reader.getDevBuildNumber());
+
+    assertEquals(UpdateVersion.stable, reader.getAvailableUpdate(new VersionNumber("1.2.2")));
+    assertEquals(UpdateVersion.none, reader.getAvailableUpdate(new VersionNumber("1.2.3")));
+    assertEquals(UpdateVersion.none, reader.getAvailableUpdate(new VersionNumber("1.3.0")));
+  }
+
+  @Test
+  public void testParseUnexpectedJson()
+  {
+    WbVersionReader reader = new WbVersionReader((VersionNumber)null, (VersionNumber)null);
+    reader.parseLatestRelease("{\"message\": \"Not Found\"}");
+    assertNull(reader.getStableBuildNumber());
+    assertEquals(UpdateVersion.none, reader.getAvailableUpdate(new VersionNumber("1.2.2")));
+  }
 }

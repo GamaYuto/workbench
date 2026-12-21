@@ -1,0 +1,52 @@
+SQL Workbench/J 1.2.2 (version modificada por JNACHO2001)
+
+COMO USARLO
+1. Necesitas Java 21 o superior instalado.
+2. Descomprime TODO el zip en una carpeta (no lo abras desde dentro del zip).
+3. Windows: haz doble clic en sqlworkbench.cmd
+   Linux / macOS: ejecuta ./sqlworkbench.sh (si hace falta: chmod +x sqlworkbench.sh)
+4. Para conectarte a una base de datos necesitas el driver JDBC de ese motor
+   (por ejemplo el de PostgreSQL). En el programa: Archivo > Conectar > Administrar drivers.
+
+COMO ACTUALIZAR
+El programa avisa cuando hay una version nueva.
+Descomprime la version nueva en otra carpeta. Tu configuracion y tus conexiones
+no estan en esta carpeta, asi que se conservan.
+
+NOVEDADES DE LA VERSION 1.2.2
+- Arreglo: el diseno nuevo (esquinas redondeadas, barras finas y filas alternas) ya se
+  activa. En la 1.2.0 y la 1.2.1 el programa arrancaba con el aspecto anterior.
+- El aviso de versiones nuevas (Ayuda > Buscar actualizaciones) consulta las versiones
+  publicadas en https://github.com/JNACHO2001/workbench/releases
+- Ayuda > Reportar un problema abre https://github.com/JNACHO2001/workbench/issues
+- Acerca de muestra el numero de version.
+
+NOVEDADES DE LA VERSION 1.2.1
+- Arreglo: el programa ya abre aunque la carpeta tenga parentesis en el nombre,
+  por ejemplo "sqlworkbench-1.2.1 (1)" o "Archivos de programa (x86)".
+
+NOVEDADES DE LA VERSION 1.2.0
+- Resultados grandes: 5.000 filas por defecto y una barra "Cargar mas" / "Cargar todas las filas" bajo el resultado.
+- Mientras se carga un resultado grande se ven enseguida las primeras 500 filas.
+- El ancho de las columnas se calcula con una muestra, asi la ventana no se congela.
+- Informix: lectura mas rapida y visor del plan de ejecucion (EXPLAIN) tambien para Informix.
+- Diseno mas suave: esquinas redondeadas, barras finas y filas alternas.
+
+NOVEDADES DE LA VERSION 1.1.0
+- Clic derecho en una tabla del explorador: "Traer datos de la tabla" (primeras 100 filas o todas), en una pestana nueva.
+- Fila de filtros bajo los nombres de las columnas de los resultados (se puede mostrar u ocultar).
+- En las tablas traidas desde el explorador, los filtros buscan en toda la tabla de la base de datos.
+- Informix: limite de filas en el SELECT y sin el aviso "No data".
+
+NOVEDADES RESPECTO AL PROYECTO ORIGINAL
+- Exportar a Markdown y a Parquet.
+- Pestana "Diagrama E-R" en el explorador de objetos.
+- Interfaz en espanol.
+- "Copiar como JSON" y "Copiar como Markdown" en el menu del boton derecho del resultado.
+- "Exportar a Excel" (.xlsx) con un solo clic en ese mismo menu.
+- Visor del plan de ejecucion (EXPLAIN) como arbol, para PostgreSQL.
+- Exportacion a JSON mas segura y opcion -typedJsonValues.
+- Ventana de Configuracion con tamano correcto.
+
+Licencia: Apache License 2.0 (archivo LICENSE).
+Basado en SQL Workbench/J de Thomas Kellerer, https://www.sql-workbench.eu

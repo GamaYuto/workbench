@@ -76,6 +76,10 @@ public class ResourceMgr
 
   public static String getBuildInfo()
   {
+    if (ForkInfo.hasVersion())
+    {
+      return ForkInfo.formatVersion(ForkInfo.getVersion(), ForkInfo.getReleaseDate());
+    }
     return getString("TxtBuild") + " " + getBuildNumber().toString() + " (" + getString("TxtBuildDate") + ")";
   }
 

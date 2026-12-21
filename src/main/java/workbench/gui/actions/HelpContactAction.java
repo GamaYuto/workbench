@@ -19,9 +19,8 @@ package workbench.gui.actions;
 
 import java.awt.event.ActionEvent;
 
-import workbench.interfaces.MainPanel;
+import workbench.resource.ForkInfo;
 
-import workbench.db.WbConnection;
 
 import workbench.gui.MainWindow;
 import workbench.gui.WbSwingUtilities;
@@ -55,16 +54,10 @@ public class HelpContactAction
 
   public static void sendEmail(MainWindow mainWin)
   {
-    WbConnection currentConnection = null;
-
-    if (mainWin != null)
-    {
-      currentConnection = mainWin.getCurrentPanel().map(MainPanel::getConnection).orElse(null);
-    }
-
     try
     {
-      BrowserLauncher.openEmail("support@sql-workbench.eu", currentConnection);
+      // problems with this modified version are reported on GitHub, not to the author of the original project
+      BrowserLauncher.openURL(ForkInfo.ISSUES_URL);
     }
     catch (Exception ex)
     {

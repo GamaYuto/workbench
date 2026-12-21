@@ -44,6 +44,7 @@ import javax.swing.JTextField;
 import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
 
+import workbench.resource.ForkInfo;
 import workbench.WbManager;
 import workbench.log.LogMgr;
 import workbench.resource.ResourceMgr;
@@ -263,7 +264,7 @@ public class WbAboutDialog
     gridBagConstraints.insets = new Insets(0, 8, 0, 5);
     contentPanel.add(jdkVersion, gridBagConstraints);
 
-    homepageLabel.setText("<html><u>www.sql-workbench.eu</u></html>");
+    homepageLabel.setText("<html><u>github.com/" + ForkInfo.REPOSITORY + "</u></html>");
     homepageLabel.addMouseListener(new MouseAdapter()
     {
       public void mouseClicked(MouseEvent evt)
@@ -297,7 +298,7 @@ public class WbAboutDialog
     gridBagConstraints.insets = new Insets(0, 5, 4, 5);
     contentPanel.add(licenseLabel, gridBagConstraints);
 
-    mailToLabel.setText("support@sql-workbench.eu");
+    mailToLabel.setText(ResourceMgr.getString("MnuTxtHelpContact"));
     mailToLabel.addMouseListener(new MouseAdapter()
     {
       public void mouseClicked(MouseEvent evt)
@@ -375,7 +376,7 @@ public class WbAboutDialog
 
   private void homepageLabelMouseClicked(java.awt.event.MouseEvent evt)//GEN-FIRST:event_homepageLabelMouseClicked
   {//GEN-HEADEREND:event_homepageLabelMouseClicked
-    if (evt.getClickCount() == 1) BrowserLauncher.openURL("https://www.sql-workbench.eu");
+    if (evt.getClickCount() == 1) BrowserLauncher.openURL(ForkInfo.REPOSITORY_URL);
   }//GEN-LAST:event_homepageLabelMouseClicked
 
   private void builtWithNbLabelMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_builtWithNbLabelMouseClicked

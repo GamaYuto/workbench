@@ -22,6 +22,7 @@ import java.awt.event.ActionListener;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
+import workbench.resource.ForkInfo;
 import workbench.log.CallerInfo;
 import workbench.log.LogMgr;
 import workbench.resource.ResourceMgr;
@@ -159,7 +160,7 @@ public class UpdateCheck
     {
       if (TYPE_WB_VERSION.equals(command))
       {
-        BrowserLauncher.openURL("https://www.sql-workbench.eu");
+        BrowserLauncher.openURL(ForkInfo.RELEASES_URL);
       }
       else if (TYPE_JAVA_VERSION.equals(command))
       {
