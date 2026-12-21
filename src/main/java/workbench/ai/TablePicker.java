@@ -31,7 +31,7 @@ import java.util.Set;
  * are needed for the request. Only for those tables the columns are read and sent in the second step.
  * <br/>
  * This is needed because in many databases the names of the tables are abbreviations that do not look like
- * the words of the request (e.g. <tt>pacientes</tt> is called <tt>hcpacien</tt>), so comparing words is not enough.
+ * the words of the request (e.g. <tt>pacientes</tt> is called <tt>mst01</tt>), so comparing words is not enough.
  * <br/>
  * Only names are sent in this step, never columns or data.
  */
@@ -168,7 +168,7 @@ public class TablePicker
    * Reads the answer of the AI.
    * <br/>
    * Only names that really exist are returned, the AI sometimes adds a schema in front of a name
-   * ("informix.factura"), bullets or quotes. Names are found independent of upper and lower case.
+   * ("miesquema.factura"), bullets or quotes. Names are found independent of upper and lower case.
    *
    * @param answer  the text that was answered by the AI
    * @param names   the names of all tables and views
