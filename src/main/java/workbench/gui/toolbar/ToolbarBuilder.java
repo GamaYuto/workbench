@@ -25,6 +25,7 @@ import workbench.log.LogMgr;
 import workbench.resource.Settings;
 
 import workbench.gui.WbSwingUtilities;
+import workbench.gui.actions.AiAssistantAction;
 import workbench.gui.actions.AppendResultsAction;
 import workbench.gui.actions.CommitAction;
 import workbench.gui.actions.CopyRowAction;
@@ -82,6 +83,8 @@ public class ToolbarBuilder
     SEPARATOR_KEY + "," +
     IgnoreErrorsAction.class.getSimpleName() + "," +
     AppendResultsAction.class.getSimpleName() + "," +
+    SEPARATOR_KEY + "," +
+    AiAssistantAction.class.getSimpleName() + "," +
     SEPARATOR_KEY + "," +
     ShowDbExplorerAction.class.getSimpleName() + "," +
     ShowDbTreeAction.class.getSimpleName();
