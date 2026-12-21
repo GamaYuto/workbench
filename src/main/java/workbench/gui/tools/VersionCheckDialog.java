@@ -30,6 +30,8 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -37,6 +39,9 @@ import javax.swing.JLabel;
 import javax.swing.JSeparator;
 import javax.swing.SwingConstants;
 
+import workbench.WbManager;
+import workbench.log.CallerInfo;
+import workbench.log.LogMgr;
 import workbench.resource.ForkInfo;
 import workbench.resource.ResourceMgr;
 
@@ -44,8 +49,10 @@ import workbench.gui.WbSwingUtilities;
 import workbench.gui.components.WbStatusLabel;
 
 import workbench.util.BrowserLauncher;
+import workbench.util.UpdateInstaller;
 import workbench.util.UpdateVersion;
 import workbench.util.VersionNumber;
+import workbench.util.WbThread;
 import workbench.util.WbVersionReader;
 
 /**
@@ -57,6 +64,9 @@ public class VersionCheckDialog
   implements ActionListener, MouseListener
 {
   private WbVersionReader versionReader;
+  private JButton downloadButton;
+  private volatile boolean cancelled;
+  private volatile boolean updating;
 
   public VersionCheckDialog(Frame parent)
   {
@@ -71,6 +81,22 @@ public class VersionCheckDialog
     this.stableVersion.setText(" " + ResourceMgr.getString("LblNotAvailable"));
     this.devVersion.setText(" " + ResourceMgr.getString("LblNotAvailable"));
     this.statusLabel.setText(" " + ResourceMgr.getString("LblReadingVersion"));
+
+    // This build only publishes one kind of version (the releases of its GitHub repository)
+    this.devVersionLabel.setVisible(false);
+    this.devVersion.setVisible(false);
+
+    // if the program can replace itself it updates, otherwise the user gets the download page
+    this.downloadButton = new JButton(ResourceMgr.getString(UpdateInstaller.canInstall() ? "LblUpdateNow" : "LblDownloadNewVersion"));
+    this.downloadButton.addActionListener(this);
+    this.downloadButton.setVisible(false);
+    GridBagConstraints gc = new GridBagConstraints();
+    gc.gridx = 0;
+    gc.gridy = 6;
+    gc.anchor = GridBagConstraints.SOUTHWEST;
+    gc.weighty = 1.0;
+    gc.insets = new Insets(10, 5, 5, 0);
+    getContentPane().add(this.downloadButton, gc);
   }
 
   private void startRetrieveVersions()
@@ -104,6 +130,7 @@ public class VersionCheckDialog
     {
       this.stableVersion.setBackground(Color.YELLOW);
       msg = ResourceMgr.getString("LblVersionNewStableAvailable");
+      this.downloadButton.setVisible(true);
     }
     else if (version == UpdateVersion.devBuild)
     {
@@ -273,10 +300,187 @@ public class VersionCheckDialog
 
       checkDisplay();
     }
+    else if (e.getSource() == this.downloadButton)
+    {
+      if (UpdateInstaller.canInstall() && UpdateInstaller.isTrustedUrl(this.versionReader.getDownloadUrl()))
+      {
+        startUpdate();
+      }
+      else
+      {
+        BrowserLauncher.openURL(ForkInfo.RELEASES_URL);
+      }
+    }
     else if (e.getSource() == this.closeButton)
     {
+      // closing the window while the new version is downloaded stops the download
+      this.cancelled = true;
       setVisible(false);
       dispose();
+    }
+  }
+
+  /**
+   * Asks the user and then downloads the new version. The installation itself is done when the program ends.
+   */
+  private void startUpdate()
+  {
+    if (updating) return;
+
+    long size = this.versionReader.getDownloadSize();
+    String sizeText = size > 0 ? Long.toString(Math.max(1, size / (1024 * 1024))) : "?";
+    String msg = ResourceMgr.getFormattedString("MsgUpdateConfirm", this.versionReader.getStableBuildNumber(), currentVersion(), sizeText);
+    if (!WbSwingUtilities.getYesNo(this, msg)) return;
+
+    updating = true;
+    cancelled = false;
+    this.downloadButton.setEnabled(false);
+    final String url = this.versionReader.getDownloadUrl();
+    final String sha256 = this.versionReader.getDownloadSha256();
+    final Path installDir = UpdateInstaller.findInstallDir();
+
+    WbThread thread = new WbThread("UpdateDownload")
+    {
+      @Override
+      public void run()
+      {
+        Path workDir = null;
+        boolean installing = false;
+        try
+        {
+          workDir = Files.createTempDirectory("sqlworkbench-update-");
+          UpdateInstaller installer = new UpdateInstaller();
+          Path zip = workDir.resolve("package.zip");
+          boolean done = installer.download(url, size, sha256, zip, new ProgressInfo());
+          if (!done || cancelled) return;
+
+          showStatus(ResourceMgr.getString("MsgUpdatePreparing"));
+          Path newFiles = installer.extract(zip, workDir.resolve("new"));
+          Files.deleteIfExists(zip);
+          if (cancelled) return;
+
+          final Path work = workDir;
+          WbSwingUtilities.invoke(() -> finishUpdate(installer, newFiles, installDir, work));
+          installing = true;
+        }
+        catch (Exception ex)
+        {
+          LogMgr.logError(new CallerInfo(){}, "Could not download the update", ex);
+          showStatus(ResourceMgr.getString("LblVersionNewStableAvailable"));
+          WbSwingUtilities.invoke(() -> WbSwingUtilities.showErrorMessage(VersionCheckDialog.this, ResourceMgr.getFormattedString("ErrUpdateFailed", ex.getMessage())));
+        }
+        finally
+        {
+          if (!installing)
+          {
+            if (workDir != null) deleteFolder(workDir);
+            updating = false;
+            WbSwingUtilities.invoke(() -> downloadButton.setEnabled(true));
+          }
+        }
+      }
+    };
+    thread.start();
+  }
+
+  /**
+   * The new version is ready: the program is closed (the user is asked to save modified files first)
+   * and the new files are copied when it has ended.
+   */
+  private void finishUpdate(UpdateInstaller installer, Path newFiles, Path installDir, Path workDir)
+  {
+    try
+    {
+      WbManager mgr = WbManager.getInstance();
+      if (!mgr.canExit())
+      {
+        WbSwingUtilities.showMessage(this, ResourceMgr.getString("MsgUpdateNotClosed"));
+        deleteFolder(workDir);
+        updating = false;
+        this.downloadButton.setEnabled(true);
+        return;
+      }
+      this.statusLabel.setText(ResourceMgr.getString("MsgUpdateRestarting"));
+      installer.installOnExit(newFiles, installDir, mgr.getProgramArguments(), ResourceMgr.getString("ErrUpdateInstallFailed"), workDir);
+      setVisible(false);
+      dispose();
+      mgr.exitWorkbench(false);
+    }
+    catch (Exception ex)
+    {
+      LogMgr.logError(new CallerInfo(){}, "Could not prepare the update", ex);
+      deleteFolder(workDir);
+      updating = false;
+      this.downloadButton.setEnabled(true);
+      WbSwingUtilities.showErrorMessage(this, ResourceMgr.getFormattedString("ErrUpdateFailed", ex.getMessage()));
+    }
+  }
+
+  private static String currentVersion()
+  {
+    return ForkInfo.hasVersion() ? ForkInfo.getVersion() : ResourceMgr.getBuildNumber().toString();
+  }
+
+  private static void deleteFolder(Path dir)
+  {
+    try (java.util.stream.Stream<Path> walk = Files.walk(dir))
+    {
+      walk.sorted(java.util.Comparator.reverseOrder()).forEach(p ->
+      {
+        try
+        {
+          Files.deleteIfExists(p);
+        }
+        catch (java.io.IOException ignore)
+        {
+          // a leftover in the temp folder does no harm
+        }
+      });
+    }
+    catch (Exception ignore)
+    {
+      // see above
+    }
+  }
+
+  private void showStatus(String text)
+  {
+    WbSwingUtilities.invoke(() -> this.statusLabel.setText(text));
+  }
+
+  /**
+   * Shows the progress of the download (not more often than every 200 ms).
+   */
+  private class ProgressInfo
+    implements UpdateInstaller.Progress
+  {
+    private long lastUpdate = 0;
+
+    @Override
+    public void update(long bytesRead, long totalBytes)
+    {
+      long now = System.currentTimeMillis();
+      if (now - lastUpdate < 200 && bytesRead != totalBytes) return;
+      lastUpdate = now;
+
+      String mb = Long.toString(bytesRead / (1024 * 1024));
+      String text;
+      if (totalBytes > 0)
+      {
+        long percent = bytesRead * 100 / totalBytes;
+        text = ResourceMgr.getFormattedString("MsgUpdateDownloading", mb, Long.toString(Math.max(1, totalBytes / (1024 * 1024))), Long.toString(percent));
+      }
+      else
+      {
+        text = ResourceMgr.getFormattedString("MsgUpdateDownloadingShort", mb);
+      }
+      showStatus(text);
+    }
+
+    @Override
+    public boolean isCancelled()
+    {
+      return cancelled;
     }
   }
 
