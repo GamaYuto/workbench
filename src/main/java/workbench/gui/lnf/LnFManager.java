@@ -27,6 +27,7 @@ import javax.swing.LookAndFeel;
 import javax.swing.UIManager;
 import javax.swing.UIManager.LookAndFeelInfo;
 
+import workbench.WbManager;
 import workbench.log.CallerInfo;
 import workbench.log.LogMgr;
 import workbench.resource.Settings;
@@ -126,7 +127,24 @@ public class LnFManager
         return true;
       }
     }
-    return false;
+    // The jar file can also be referenced in the manifest of sqlworkbench.jar (e.g. lib/flatlaf.jar).
+    // Those jars are not part of java.class.path, but the classes can be loaded.
+    // (ClasspathUtil.getExtLibs() ignores all libraries in test mode, so do the same here)
+    if (WbManager.isTest()) return false;
+    return isFlatLafClassAvailable();
+  }
+
+  static boolean isFlatLafClassAvailable()
+  {
+    try
+    {
+      Class.forName("com.formdev.flatlaf.FlatLaf", false, LnFManager.class.getClassLoader());
+      return true;
+    }
+    catch (Throwable th)
+    {
+      return false;
+    }
   }
 
   private synchronized List<LnFDefinition> getLnFList()
