@@ -766,18 +766,19 @@ public class WbTable
   @SuppressWarnings("deprecation")
   private void calculateGlobalRowHeight()
   {
-    if (!ignoreLNFRowHeight)
-    {
-      UIDefaults def = UIManager.getDefaults();
-      int height = def.getInt("Table.rowHeight");
-      if (LnFHelper.isFlatLaf() || height > 0)
-      {
-        return;
-      }
-    }
-
     Font f = getFont();
     if (f == null) return;
+
+    // Some look and feels (e.g. FlatLaf) define a row height that is only valid for the standard font.
+    // They do not adjust it when the font gets bigger (e.g. when the result is zoomed with the mouse wheel),
+    // so the height is calculated from the font and the height of the look and feel is only used as the minimum.
+    int lnfHeight = 0;
+    boolean lnfDefinesHeight = false;
+    if (!ignoreLNFRowHeight)
+    {
+      lnfHeight = UIManager.getDefaults().getInt("Table.rowHeight");
+      lnfDefinesHeight = LnFHelper.isFlatLaf() || lnfHeight > 0;
+    }
 
     Graphics g = getGraphics();
 
@@ -803,7 +804,9 @@ public class WbTable
 
     if (fm != null)
     {
-      setRowHeight(fm.getHeight() + 2);
+      // the look and feels with their own row height need some more space around the text
+      int padding = lnfDefinesHeight ? 8 : 2;
+      setRowHeight(Math.max(lnfHeight, fm.getHeight() + padding));
       final TableRowHeader header = TableRowHeader.getRowHeader(this);
       if (header != null)
       {

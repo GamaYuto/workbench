@@ -20,6 +20,7 @@ package workbench.gui.renderer;
 import java.awt.Component;
 import java.awt.Dimension;
 
+import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JTable;
@@ -55,7 +56,10 @@ public class RowStatusRenderer
     this.setPreferredSize(dim);
     this.setText(null);
     this.setIconTextGap(0);
-    this.setHorizontalAlignment(JLabel.LEFT);
+    // The status column is only a few pixels wide. Without this the border defined by the
+    // Look & Feel (FlatLaf adds several pixels on each side) would clip the icon.
+    this.setBorder(BorderFactory.createEmptyBorder());
+    this.setHorizontalAlignment(JLabel.CENTER);
   }
 
   @Override
