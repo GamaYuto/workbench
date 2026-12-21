@@ -1,4 +1,4 @@
-SQL Workbench/J 1.2.2 (version modificada por JNACHO2001)
+SQL Workbench/J 1.3.0 (version modificada por JNACHO2001)
 
 COMO USARLO
 1. Necesitas Java 21 o superior instalado.
@@ -9,9 +9,20 @@ COMO USARLO
    (por ejemplo el de PostgreSQL). En el programa: Archivo > Conectar > Administrar drivers.
 
 COMO ACTUALIZAR
-El programa avisa cuando hay una version nueva.
-Descomprime la version nueva en otra carpeta. Tu configuracion y tus conexiones
-no estan en esta carpeta, asi que se conservan.
+El programa avisa cuando hay una version nueva (tambien en Ayuda > Buscar actualizaciones).
+Pulsa "Actualizar ahora": el programa pregunta, descarga la version nueva, se cierra,
+copia los archivos y se abre otra vez. Si algo falla, vuelve a la version anterior.
+Tu configuracion y tus conexiones no estan en esta carpeta, asi que se conservan.
+Si el programa no puede reemplazarse solo, descomprime la version nueva en otra carpeta.
+
+NOVEDADES DE LA VERSION 1.3.0
+- Asistente de IA para escribir SQL (Claude, ChatGPT, Gemini y DeepSeek, con tu propia clave).
+  Se abre con el boton de la barra, SQL > Asistente de IA o Ctrl+Mayus+I. Deja la consulta en el
+  editor para que la revises: nunca se ejecuta sola. Solo envia la estructura de la base, nunca los datos.
+  La clave se configura en Opciones > Asistente de IA y se guarda solo en tu computador.
+- Ayuda > Buscar actualizaciones ahora instala la version nueva (pregunta antes de hacerlo).
+- El menu Ayuda quedo solo con Buscar actualizaciones y Acerca de.
+- Icono nuevo en Exportar a Excel.
 
 NOVEDADES DE LA VERSION 1.2.2
 - Arreglo: el diseno nuevo (esquinas redondeadas, barras finas y filas alternas) ya se
