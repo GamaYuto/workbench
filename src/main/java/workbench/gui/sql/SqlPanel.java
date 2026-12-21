@@ -103,6 +103,7 @@ import workbench.gui.WbSwingUtilities;
 import workbench.gui.WindowTitleBuilder;
 import workbench.gui.YesNoCancel;
 import workbench.gui.YesNoIgnore;
+import workbench.gui.actions.AiAssistantAction;
 import workbench.gui.actions.AppendResultsAction;
 import workbench.gui.actions.AutoCompletionAction;
 import workbench.gui.actions.AutoJumpNextStatement;
@@ -336,6 +337,7 @@ public class SqlPanel
   protected SqlPanelReloadAction reloadAction;
   protected ShowObjectInfoAction showObjectInfoAction;
   protected ExplainPlanAction explainPlanAction;
+  protected AiAssistantAction aiAssistantAction;
   protected ShowUsedVariablesAction showUsedVariablesAction;
   protected JoinCompletionAction joinCompletion;
   protected CopyCurrentStatementAction copyStatementAction;
@@ -916,6 +918,8 @@ public class SqlPanel
     editor.addPopupMenuItem(showObjectInfoAction, false);
     explainPlanAction = new ExplainPlanAction(this);
     editor.addPopupMenuItem(explainPlanAction, false);
+    aiAssistantAction = new AiAssistantAction(this);
+    editor.addPopupMenuItem(aiAssistantAction, false);
 
     this.actions.add(this.showFormAction);
     this.actions.add(this.selectKeys);
@@ -1086,6 +1090,7 @@ public class SqlPanel
     this.actions.add(showUsedVariablesAction);
     this.actions.add(showObjectInfoAction);
     this.actions.add(explainPlanAction);
+    this.actions.add(aiAssistantAction);
 
     this.formatSql = this.editor.getFormatSqlAction();
     this.formatSql.setCreateMenuSeparator(true);
@@ -1815,6 +1820,7 @@ public class SqlPanel
     if (this.autoCompletion != null) this.autoCompletion.setConnection(this.dbConnection);
     if (showObjectInfoAction != null) showObjectInfoAction.checkEnabled();
     if (explainPlanAction != null) explainPlanAction.checkEnabled();
+    if (aiAssistantAction != null) aiAssistantAction.connectionChanged();
     if (findInDbTree != null) findInDbTree.setEditorConnection(this.dbConnection);
 
     if (this.stmtRunner != null)
