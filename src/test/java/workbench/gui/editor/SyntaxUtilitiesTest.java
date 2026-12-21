@@ -17,6 +17,8 @@
  */
 package workbench.gui.editor;
 
+import java.awt.Color;
+
 import javax.swing.text.Segment;
 
 import org.junit.jupiter.api.Test;
@@ -25,6 +27,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class SyntaxUtilitiesTest
 {
+
+  @Test
+  public void testDefaultCommentColor()
+  {
+    // dark gray on a light background: readable (contrast of at least 4.5:1 against white)
+    Color light = SyntaxUtilities.getDefaultCommentColor(Color.WHITE);
+    assertTrue(light.getRed() < 110, "comments should be darker than plain gray");
+    assertEquals(light.getRed(), light.getGreen());
+    assertEquals(light.getRed(), light.getBlue());
+    assertEquals(light, SyntaxUtilities.getDefaultCommentColor(null));
+
+    // on a dark background the lighter gray is kept
+    assertEquals(Color.GRAY, SyntaxUtilities.getDefaultCommentColor(new Color(43, 43, 43)));
+    assertEquals(Color.GRAY, SyntaxUtilities.getDefaultCommentColor(Color.BLACK));
+  }
 
   @Test
   public void testRegionMatchStart()

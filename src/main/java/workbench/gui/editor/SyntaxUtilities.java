@@ -12,6 +12,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
 
+import javax.swing.UIManager;
 import javax.swing.text.Segment;
 import javax.swing.text.TabExpander;
 import javax.swing.text.Utilities;
@@ -113,11 +114,18 @@ public class SyntaxUtilities
   {
     SyntaxStyle[] styles = new SyntaxStyle[Token.ID_COUNT];
 
+    Color background = Settings.getInstance().getEditorBackgroundColor();
+    if (background == null)
+    {
+      background = UIManager.getColor("TextArea.background");
+    }
+    Color commentColor = getDefaultCommentColor(background);
+
     // Block comments
-    styles[Token.COMMENT1] = getStyle(COMMENT1, Color.GRAY, Font.ITALIC);
+    styles[Token.COMMENT1] = getStyle(COMMENT1, commentColor, Font.ITALIC);
 
     // Single line comments
-    styles[Token.COMMENT2] = getStyle(COMMENT2, Color.GRAY, Font.ITALIC);
+    styles[Token.COMMENT2] = getStyle(COMMENT2, commentColor, Font.ITALIC);
 
     // Standard SQL Keywords
     styles[Token.KEYWORD1] = getStyle(KEYWORD1, Color.BLUE, Font.PLAIN);
@@ -138,6 +146,23 @@ public class SyntaxUtilities
     styles[Token.INVALID] = getStyle(INVALID, Color.RED, Font.PLAIN);
 
     return styles;
+  }
+
+  /**
+   * Returns the default color for comments.
+   *
+   * The plain gray of earlier versions is hard to read on a white background,
+   * so a darker gray is used unless the editor has a dark background.
+   * Colors that were chosen by the user are not affected by this.
+   */
+  static Color getDefaultCommentColor(Color background)
+  {
+    if (background != null)
+    {
+      double luminance = 0.299 * background.getRed() + 0.587 * background.getGreen() + 0.114 * background.getBlue();
+      if (luminance < 128) return Color.GRAY;
+    }
+    return new Color(96, 96, 96);
   }
 
   private static SyntaxStyle getStyle(String suffix, Color defaultColor, int defaultStyle)
