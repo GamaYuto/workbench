@@ -101,6 +101,7 @@ public final class WbManager
   private DeadlockMonitor deadlockMonitor;
 
   private final AppArguments cmdLine = new AppArguments();
+  private String[] programArguments = new String[0];
   private JDialog closeMessage;
 
   private WbManager()
@@ -718,9 +719,18 @@ public final class WbManager
     }
   }
 
+  /**
+   * The arguments the program was started with. They are needed to start the program again after an update.
+   */
+  public String[] getProgramArguments()
+  {
+    return programArguments.clone();
+  }
+
   public void readParameters(String[] args, RunMode mode)
   {
     CallerInfo callerInfo = new CallerInfo(){};
+    this.programArguments = args == null ? new String[0] : args.clone();
 
     try
     {
