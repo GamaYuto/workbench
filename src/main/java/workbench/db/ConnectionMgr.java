@@ -602,7 +602,8 @@ public class ConnectionMgr
 
   public void disconnectAll(boolean saveCaches)
   {
-    for (WbConnection con : this.activeConnections.values())
+    // iterate over a copy: other threads (e.g. the one that closes the connection of the AI assistant) may remove connections meanwhile
+    for (WbConnection con : new ArrayList<>(this.activeConnections.values()))
     {
       if (saveCaches)
       {
