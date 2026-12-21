@@ -812,6 +812,15 @@ public class GuiSettings
     return Settings.getInstance().getIntProperty("workbench.gui.optimalwidth.maxrows", 2000);
   }
 
+  /**
+   * The number of rows after which the first part of a big result is displayed
+   * while the rest is still being retrieved. 0 disables the preview.
+   */
+  public static int getResultPreviewRows()
+  {
+    return Settings.getInstance().getIntProperty("workbench.gui.data.preview.rows", 500);
+  }
+
   public static boolean getAutomaticOptimalWidth()
   {
     return Settings.getInstance().getBoolProperty("workbench.gui.optimalwidth.automatic", true);

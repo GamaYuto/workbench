@@ -803,6 +803,12 @@ public class SqlCommand
             // The DataStore checks for the cancel flag during processing of the ResulSet
             this.currentRetrievalData.setGeneratingSql(result.getSourceCommand());
 
+            if (displayResults && !fetchOnly)
+            {
+              // show the first rows of a big result while the rest is still being retrieved
+              currentRetrievalData.setPreviewListener(runner.getResultPreviewListener(), runner.getResultPreviewRows());
+            }
+
             if (fetchOnly)
             {
               int rows = currentRetrievalData.fetchOnly(rs);

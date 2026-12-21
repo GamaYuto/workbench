@@ -45,6 +45,7 @@ import workbench.db.WbConnection;
 
 import workbench.storage.DataStore;
 import workbench.storage.DatastoreTransposer;
+import workbench.storage.ResultPreviewListener;
 import workbench.storage.RowActionMonitor;
 
 import workbench.sql.annotations.CrossTabAnnotation;
@@ -84,6 +85,8 @@ public class StatementRunner
   private String baseDir;
 
   private RowActionMonitor rowMonitor;
+  private ResultPreviewListener previewListener;
+  private int previewRows;
   private ExecutionController controller;
   private WbStartBatch batchCommand;
   private ResultLogger resultLogger;
@@ -450,6 +453,29 @@ public class StatementRunner
   public void setRowMonitor(RowActionMonitor monitor)
   {
     this.rowMonitor = monitor;
+  }
+
+  /**
+   * Registers a listener that receives the first rows of a big result while the rest is still being retrieved.
+   *
+   * @param listener  the listener, null to disable
+   * @param rows      the number of rows after which the preview is sent
+   * @see workbench.storage.DataStore#setPreviewListener(ResultPreviewListener, int)
+   */
+  public void setResultPreviewListener(ResultPreviewListener listener, int rows)
+  {
+    this.previewListener = listener;
+    this.previewRows = rows;
+  }
+
+  public ResultPreviewListener getResultPreviewListener()
+  {
+    return previewListener;
+  }
+
+  public int getResultPreviewRows()
+  {
+    return previewRows;
   }
 
   public void setMessageLogger(ResultLogger logger)

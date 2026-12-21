@@ -216,6 +216,7 @@ import workbench.gui.toolbar.MainToolbar;
 import workbench.gui.toolbar.ToolbarBuilder;
 
 import workbench.storage.DataStore;
+import workbench.storage.ResultPreviewListener;
 
 import workbench.sql.EndReadOnlyTrans;
 import workbench.sql.ErrorDescriptor;
@@ -266,11 +267,17 @@ public class SqlPanel
     MainPanel, Exporter, DbUpdater, Interruptable, Commitable,
     JobErrorHandler, ExecutionController, ResultLogger, ParameterPrompter, DbExecutionNotifier,
     FilenameChangeListener, ResultReceiver, MacroClient, Moveable, TabCloser, StatusBar, ToolWindowManager, OutputPrinter, PanelReloader,
-    ScriptErrorHandler, LoadMoreHandler
+    ScriptErrorHandler, LoadMoreHandler, ResultPreviewListener
 {
   //<editor-fold defaultstate="collapsed" desc=" Variables ">
   protected EditorPanel editor;
   protected DwPanel currentData;
+
+  /**
+   * A temporary result tab that shows the first rows of a big result while the rest is retrieved.
+   * Only accessed on the EDT.
+   */
+  private DwPanel previewPanel;
   protected EditorHistory sqlHistory;
   protected StatementHistory historyStatements;
 
@@ -479,6 +486,7 @@ public class SqlPanel
     stmtRunner = new StatementRunner();
     stmtRunner.setMacroClientId(macroClientId);
     stmtRunner.setRowMonitor(this.rowMonitor);
+    stmtRunner.setResultPreviewListener(this, GuiSettings.getResultPreviewRows());
     stmtRunner.setMessagePrinter(this);
     stmtRunner.setMessageLogger(this);
     stmtRunner.setRetryHandler(this);
@@ -2288,6 +2296,8 @@ public class SqlPanel
     }
     finally
     {
+      // if the statement failed or was cancelled, the preview is still there
+      WbSwingUtilities.invoke(this::removePreviewPanel);
       fireDbExecEnd();
       clearStatusMessage();
       setCancelState(false);
@@ -4405,10 +4415,75 @@ public class SqlPanel
    * @param result the result to be displayed (obtained from a {@link workbench.sql.StatementRunner})
    * @see workbench.gui.sql.DwPanel
    */
+  /**
+   * Shows the first rows of a big result in a temporary tab while the rest is still being retrieved.
+   *
+   * Called from the thread that retrieves the data.
+   */
+  @Override
+  public void previewAvailable(final DataStore preview)
+  {
+    if (preview == null) return;
+    WbSwingUtilities.invokeLater(() -> showPreview(preview));
+  }
+
+  private void showPreview(DataStore preview)
+  {
+    // the retrieval might already be finished
+    if (!isConnectionBusy()) return;
+    try
+    {
+      removePreviewPanel();
+      DwPanel p = createDwPanel(false);
+      p.setReadOnly(true);
+      p.setLoadMoreHandler(null);
+      int index = addResultTab(p, ResourceMgr.getString("LblResultPreview"));
+      p.showData(preview, preview.getGeneratingSql(), 0);
+      resultTab.setToolTipTextAt(index, ResourceMgr.getString("d_LblResultPreview"));
+      resultTab.setSelectedIndex(index);
+      previewPanel = p;
+    }
+    catch (Exception e)
+    {
+      LogMgr.logWarning(new CallerInfo(){}, "Could not display result preview", e);
+    }
+  }
+
+  private void removePreviewPanel()
+  {
+    DwPanel p = previewPanel;
+    previewPanel = null;
+    if (p == null) return;
+
+    try
+    {
+      ignoreStateChange = true;
+      int index = resultTab.indexOfComponent(p);
+      if (index > -1)
+      {
+        resultTab.removeTabAt(index);
+      }
+      p.removePropertyChangeListener(this);
+      p.dispose();
+      if (currentData == p)
+      {
+        currentData = null;
+      }
+    }
+    finally
+    {
+      ignoreStateChange = false;
+    }
+  }
+
   public int addResult(final StatementRunnerResult result)
     throws SQLException
   {
     if (result == null) return 0;
+
+    // the complete result replaces the preview of the first rows
+    WbSwingUtilities.invoke(this::removePreviewPanel);
+
     final String sql = result.getSourceCommand();
     final long time = result.getExecutionDuration();
 

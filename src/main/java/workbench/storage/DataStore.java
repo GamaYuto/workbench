@@ -96,6 +96,8 @@ public class DataStore
   private ColumnExpression generatingFilter;
 
   private ResultInfo resultInfo;
+  private ResultPreviewListener previewListener;
+  private int previewRows;
   private TableIdentifier updateTable;
   private TableIdentifier updateTableToBeUsed;
 
@@ -441,6 +443,57 @@ public class DataStore
   private RowDataList createData()
   {
     return new RowDataList();
+  }
+
+  /**
+   * Registers a listener that receives the first rows of the result while the rest is still being retrieved.
+   *
+   * <p>The listener is only notified if the result has more than {@code rows} rows.</p>
+   *
+   * @param listener  the listener, null to disable the preview
+   * @param rows      the number of rows after which the preview is created, a value &lt;= 0 disables the preview
+   */
+  public void setPreviewListener(ResultPreviewListener listener, int rows)
+  {
+    this.previewListener = rows > 0 ? listener : null;
+    this.previewRows = rows;
+  }
+
+  /**
+   * Creates a separate DataStore with copies of the first rows of this DataStore.
+   *
+   * @param rowCount the number of rows to copy
+   */
+  DataStore createPreview(int rowCount)
+  {
+    DataStore preview = new DataStore(resultInfo.createCopy());
+    int count = Math.min(rowCount, data == null ? 0 : data.size());
+    for (int i = 0; i < count; i++)
+    {
+      preview.data.add(data.get(i).createCopy());
+    }
+    preview.setGeneratingSql(getGeneratingSql());
+    preview.setResultName(getResultName());
+    preview.setAllowUpdates(false);
+    preview.resetStatus();
+    return preview;
+  }
+
+  private void firePreview(int rowCount)
+  {
+    ResultPreviewListener listener = previewListener;
+    // only one preview per retrieval
+    previewListener = null;
+    if (listener == null) return;
+    try
+    {
+      listener.previewAvailable(createPreview(rowCount));
+    }
+    catch (Throwable th)
+    {
+      // a problem with the preview must never stop the retrieval
+      LogMgr.logWarning(new CallerInfo(){}, "Could not create result preview", th);
+    }
   }
 
   private String resultName;
@@ -1567,6 +1620,11 @@ public class DataStore
         }
 
         if (maxRows > 0 && rowCount > maxRows) break;
+
+        if (bufferData && previewListener != null && rowCount == previewRows && (maxRows <= 0 || rowCount < maxRows))
+        {
+          firePreview(rowCount);
+        }
 
         if (bufferData && rowCount % checkInterval == 0 && MemoryWatcher.isMemoryLow(false))
         {
