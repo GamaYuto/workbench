@@ -40,9 +40,11 @@ import workbench.util.StringUtil;
 /**
  * Retrieves the execution plan of a statement from the database server.
  *
- * Currently only PostgreSQL is supported (<tt>EXPLAIN (FORMAT JSON)</tt>).
+ * Supported are PostgreSQL (<tt>EXPLAIN (FORMAT JSON)</tt>) and Informix
+ * (<tt>SET EXPLAIN ON AVOID_EXECUTE</tt> and the plan from <tt>sysmaster:syssqexplain</tt>).
  *
  * @see PostgresPlanParser
+ * @see InformixPlanParser
  */
 public class ExplainRunner
 {
@@ -61,7 +63,32 @@ public class ExplainRunner
    */
   public static boolean isSupported(WbConnection conn)
   {
+    return conn != null && (DBID.Postgres.isDB(conn) || DBID.Informix.isDB(conn));
+  }
+
+  /**
+   * Check if the statement can be executed to show the real times (EXPLAIN ANALYZE).
+   *
+   * Only PostgreSQL supports this.
+   */
+  public static boolean supportsAnalyze(WbConnection conn)
+  {
     return conn != null && DBID.Postgres.isDB(conn);
+  }
+
+  /**
+   * Check if the statement can be explained for the given connection.
+   *
+   * For Informix only statements that read data are accepted: the statement itself is sent to the
+   * server (with SET EXPLAIN ON AVOID_EXECUTE) and must never change data.
+   */
+  public static boolean isExplainable(WbConnection conn, String sql)
+  {
+    if (conn != null && DBID.Informix.isDB(conn))
+    {
+      return isSafeToAnalyze(sql);
+    }
+    return isExplainable(sql);
   }
 
   /**
@@ -197,6 +224,11 @@ public class ExplainRunner
       throw new SQLException("Execution plans are not supported for this DBMS");
     }
 
+    if (DBID.Informix.isDB(conn))
+    {
+      return explainInformix(conn.getSqlConnection(), sql);
+    }
+
     Connection jdbc = conn.getSqlConnection();
     String explainSql = buildExplainSql(sql, analyze);
 
@@ -276,6 +308,156 @@ public class ExplainRunner
       currentStatement = null;
       JdbcUtils.close(rs, stmt);
     }
+  }
+
+  /**
+   * Retrieve the estimated plan from Informix.
+   *
+   * <p>With <tt>SET EXPLAIN ON AVOID_EXECUTE</tt> the server only prepares the statement and records
+   * the plan, the statement is not executed. The plan is then read from <tt>sysmaster:syssqexplain</tt>
+   * for the current session, so no access to the sqexplain.out file on the server is necessary.</p>
+   */
+  ExplainPlan explainInformix(Connection jdbc, String sql)
+    throws SQLException
+  {
+    String stmtSql = SqlUtil.trimSemicolon(StringUtil.trimToEmpty(sql)).trim();
+    if (!isSafeToAnalyze(stmtSql))
+    {
+      // AVOID_EXECUTE should prevent the execution, but we never risk changing data
+      throw new SQLException("Only statements that read data can be explained for Informix");
+    }
+
+    Statement stmt = null;
+    try
+    {
+      stmt = jdbc.createStatement();
+      currentStatement = stmt;
+      stmt.execute("SET EXPLAIN ON AVOID_EXECUTE");
+      try
+      {
+        boolean hasResult = stmt.execute(stmtSql);
+        if (hasResult)
+        {
+          JdbcUtils.closeResult(stmt.getResultSet());
+        }
+      }
+      finally
+      {
+        stmt.execute("SET EXPLAIN OFF");
+      }
+    }
+    finally
+    {
+      currentStatement = null;
+      JdbcUtils.closeStatement(stmt);
+    }
+
+    InformixPlanRow row = readInformixPlan(jdbc, stmtSql);
+    if (row == null || StringUtil.isBlank(row.plan))
+    {
+      throw new SQLException("Informix did not return a plan for this statement in sysmaster:syssqexplain");
+    }
+
+    try
+    {
+      return InformixPlanParser.parse(row.plan, row.cost, row.rows);
+    }
+    catch (IllegalArgumentException iae)
+    {
+      LogMgr.logError(new CallerInfo(){}, "Could not parse the Informix execution plan: " + row.plan, iae);
+      throw new SQLException("Could not understand the execution plan: " + iae.getMessage(), iae);
+    }
+  }
+
+  static final String INFORMIX_PLAN_QUERY =
+    "SELECT sqx_sdbno, sqx_estcost, sqx_estrows, sqx_sqlstatement, sqx_sqlstatementplan " +
+    "FROM sysmaster:syssqexplain " +
+    "WHERE sqx_sessionid = DBINFO('sessionid') " +
+    "ORDER BY sqx_sdbno";
+
+  static class InformixPlanRow
+  {
+    final String statement;
+    final String plan;
+    final Double cost;
+    final Double rows;
+
+    InformixPlanRow(String statement, String plan, Double cost, Double rows)
+    {
+      this.statement = statement;
+      this.plan = plan;
+      this.cost = cost;
+      this.rows = rows;
+    }
+  }
+
+  private InformixPlanRow readInformixPlan(Connection jdbc, String sql)
+    throws SQLException
+  {
+    Statement stmt = null;
+    ResultSet rs = null;
+    java.util.List<InformixPlanRow> rows = new java.util.ArrayList<>();
+    try
+    {
+      stmt = jdbc.createStatement();
+      currentStatement = stmt;
+      LogMgr.logDebug(new CallerInfo(){}, "Retrieving the Informix execution plan using: " + INFORMIX_PLAN_QUERY);
+      rs = stmt.executeQuery(INFORMIX_PLAN_QUERY);
+      while (rs.next())
+      {
+        Double cost = getDouble(rs, 2);
+        Double estRows = getDouble(rs, 3);
+        rows.add(new InformixPlanRow(rs.getString(4), rs.getString(5), cost, estRows));
+      }
+    }
+    finally
+    {
+      currentStatement = null;
+      JdbcUtils.close(rs, stmt);
+    }
+    return findInformixPlan(rows, sql);
+  }
+
+  private static Double getDouble(ResultSet rs, int column)
+    throws SQLException
+  {
+    Object value = rs.getObject(column);
+    if (value instanceof Number n) return n.doubleValue();
+    return value == null ? null : InformixPlanParser.toNumber(value.toString().trim());
+  }
+
+  /**
+   * Find the plan of the given statement in the rows of syssqexplain.
+   *
+   * The statement text is compared ignoring whitespace and case. If no statement matches,
+   * the last row that contains a plan and is not one of our own statements is used.
+   */
+  static InformixPlanRow findInformixPlan(java.util.List<InformixPlanRow> rows, String sql)
+  {
+    String wanted = normalizeForCompare(sql);
+    InformixPlanRow last = null;
+    for (InformixPlanRow row : rows)
+    {
+      if (row == null || StringUtil.isBlank(row.plan)) continue;
+      String stmt = normalizeForCompare(row.statement);
+      if (stmt.contains("syssqexplain") || stmt.startsWith("setexplain")) continue;
+      if (stmt.equals(wanted)) return row;
+      last = row;
+    }
+    return last;
+  }
+
+  private static String normalizeForCompare(String sql)
+  {
+    if (sql == null) return "";
+    String clean = SqlUtil.trimSemicolon(sql.trim());
+    StringBuilder result = new StringBuilder(clean.length());
+    for (int i = 0; i < clean.length(); i++)
+    {
+      char c = clean.charAt(i);
+      if (!Character.isWhitespace(c)) result.append(Character.toLowerCase(c));
+    }
+    return result.toString();
   }
 
   /**

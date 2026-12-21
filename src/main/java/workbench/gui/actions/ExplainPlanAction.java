@@ -86,9 +86,10 @@ public class ExplainPlanAction
       return;
     }
 
-    if (!ExplainRunner.isExplainable(sql))
+    if (!ExplainRunner.isExplainable(conn, sql))
     {
-      WbSwingUtilities.showMessage(display, ResourceMgr.getString("MsgExplainNotExplainable"));
+      String key = ExplainRunner.isExplainable(sql) && !ExplainRunner.supportsAnalyze(conn) ? "MsgExplainOnlyQueries" : "MsgExplainNotExplainable";
+      WbSwingUtilities.showMessage(display, ResourceMgr.getString(key));
       return;
     }
 
@@ -130,7 +131,8 @@ public class ExplainPlanAction
 
     Window parent = SwingUtilities.getWindowAncestor(display);
     Frame owner = (parent instanceof Frame f) ? f : null;
-    ExplainPlanWindow window = new ExplainPlanWindow(owner, sql, source, ExplainRunner.isSafeToAnalyze(sql));
+    boolean analyzeAllowed = ExplainRunner.supportsAnalyze(conn) && ExplainRunner.isSafeToAnalyze(sql);
+    ExplainPlanWindow window = new ExplainPlanWindow(owner, sql, source, analyzeAllowed);
     window.setVisible(true);
     window.explain(false);
   }
