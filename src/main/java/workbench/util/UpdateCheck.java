@@ -22,13 +22,16 @@ import java.awt.event.ActionListener;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
-import workbench.resource.ForkInfo;
+import javax.swing.JFrame;
+
+import workbench.WbManager;
 import workbench.log.CallerInfo;
 import workbench.log.LogMgr;
 import workbench.resource.ResourceMgr;
 import workbench.resource.Settings;
 
 import workbench.gui.WbSwingUtilities;
+import workbench.gui.tools.VersionCheckDialog;
 
 public class UpdateCheck
   implements ActionListener
@@ -160,7 +163,14 @@ public class UpdateCheck
     {
       if (TYPE_WB_VERSION.equals(command))
       {
-        BrowserLauncher.openURL(ForkInfo.RELEASES_URL);
+        // the same window as Help > Check for updates: there the user can confirm the update
+        JFrame parent = WbManager.getInstance().getCurrentWindow();
+        VersionCheckDialog dialog = new VersionCheckDialog(parent);
+        dialog.pack();
+        WbSwingUtilities.center(dialog, parent);
+        EventNotifier.getInstance().removeNotification();
+        dialog.setVisible(true);
+        return;
       }
       else if (TYPE_JAVA_VERSION.equals(command))
       {
