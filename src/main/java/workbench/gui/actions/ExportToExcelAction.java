@@ -64,6 +64,7 @@ public class ExportToExcelAction
     super();
     this.client = table;
     this.initMenuDefinition("MnuTxtExportExcel");
+    this.setIcon("excel");
     this.setMenuItemName(ResourceMgr.MNU_TXT_DATA);
     this.setEnabled(false);
   }
