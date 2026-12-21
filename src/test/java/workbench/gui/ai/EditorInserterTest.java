@@ -76,9 +76,9 @@ public class EditorInserterTest
   @Test
   public void testStatementWithSeveralLinesStaysComplete()
   {
-    EditorPanel editor = createEditor("select facfue, facdoc\nfrom informix.factura;", 3);
+    EditorPanel editor = createEditor("select fcpre, fcnum\nfrom miesquema.factura;", 3);
     EditorInserter.insert(editor, ASK, false, null);
-    assertEquals("select facfue, facdoc\nfrom informix.factura;\n\n-- ask\nSELECT 1;", editor.getText());
+    assertEquals("select fcpre, fcnum\nfrom miesquema.factura;\n\n-- ask\nSELECT 1;", editor.getText());
   }
 
   @Test
@@ -123,12 +123,12 @@ public class EditorInserterTest
   @Test
   public void testSelectionOfPartOfAStatementReplacesTheWholeStatement()
   {
-    String script = "select facfue, facdoc\nfrom informix.factura;\nselect * from b;";
+    String script = "select fcpre, fcnum\nfrom miesquema.factura;\nselect * from b;";
     EditorPanel editor = createEditor(script, 0);
-    editor.select(0, "select facfue, facdoc".length());
+    editor.select(0, "select fcpre, fcnum".length());
 
     EditorInserter.selectWholeStatements(editor, null);
-    assertEquals("select facfue, facdoc\nfrom informix.factura;", editor.getSelectedText());
+    assertEquals("select fcpre, fcnum\nfrom miesquema.factura;", editor.getSelectedText());
 
     EditorInserter.insert(editor, "SELECT 2;", true, null);
     assertEquals("SELECT 2;\nselect * from b;", editor.getText());
