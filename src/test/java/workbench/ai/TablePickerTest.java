@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class TablePickerTest
 {
-  private static final List<String> NAMES = List.of("FACTURA", "HCPACIEN", "SIIDED", "cliente", "pedido_linea");
+  private static final List<String> NAMES = List.of("FACTURA", "MST01", "AUXTAB", "cliente", "pedido_linea");
 
   @Test
   public void testPromptHasAllNamesAndTheRequest()
@@ -34,7 +34,7 @@ public class TablePickerTest
     AiPrompt prompt = TablePicker.buildPrompt(NAMES, "las facturas de un paciente", "select 1");
     String user = prompt.getUser();
     assertTrue(user.contains("TABLES AND VIEWS (5)"));
-    assertTrue(user.contains("FACTURA, HCPACIEN, SIIDED, cliente, pedido_linea"));
+    assertTrue(user.contains("FACTURA, MST01, AUXTAB, cliente, pedido_linea"));
     assertTrue(user.contains("las facturas de un paciente"));
     assertTrue(user.contains("select 1"));
     assertTrue(prompt.getSystem().contains("NONE"));
@@ -63,13 +63,13 @@ public class TablePickerTest
   public void testPromptWithColumns()
   {
     java.util.Map<String, List<String>> columns = new java.util.HashMap<>();
-    columns.put("factura", List.of("facfue", "facdoc", "pacid"));
-    columns.put("HCPACIEN", List.of("id", "documento"));
+    columns.put("factura", List.of("fcpre", "fcnum", "pacid"));
+    columns.put("MST01", List.of("id", "documento"));
     String user = TablePicker.buildPrompt(NAMES, columns, "x", null).getUser();
     assertTrue(user.contains("each followed by its first columns"));
-    assertTrue(user.contains("FACTURA: facfue, facdoc, pacid"), "names are found independent of upper and lower case");
-    assertTrue(user.contains("HCPACIEN: id, documento"));
-    assertTrue(user.contains("\nSIIDED\n"), "a table without columns is listed with its name");
+    assertTrue(user.contains("FACTURA: fcpre, fcnum, pacid"), "names are found independent of upper and lower case");
+    assertTrue(user.contains("MST01: id, documento"));
+    assertTrue(user.contains("\nAUXTAB\n"), "a table without columns is listed with its name");
   }
 
   @Test
@@ -109,20 +109,20 @@ public class TablePickerTest
   @Test
   public void testParseOnePerLine()
   {
-    assertEquals(List.of("HCPACIEN", "FACTURA"), TablePicker.parse("HCPACIEN\nFACTURA\n", NAMES));
+    assertEquals(List.of("MST01", "FACTURA"), TablePicker.parse("MST01\nFACTURA\n", NAMES));
   }
 
   @Test
   public void testParseDecoratedAnswer()
   {
-    String answer = "- `hcpacien`\n2. \"Factura\"\n* informix.SIIDED\n3) [cliente]";
-    assertEquals(List.of("HCPACIEN", "FACTURA", "SIIDED", "cliente"), TablePicker.parse(answer, NAMES));
+    String answer = "- `mst01`\n2. \"Factura\"\n* miesquema.AUXTAB\n3) [cliente]";
+    assertEquals(List.of("MST01", "FACTURA", "AUXTAB", "cliente"), TablePicker.parse(answer, NAMES));
   }
 
   @Test
   public void testParseCommaSeparatedAndDuplicates()
   {
-    assertEquals(List.of("FACTURA", "HCPACIEN"), TablePicker.parse("factura, hcpacien, FACTURA", NAMES));
+    assertEquals(List.of("FACTURA", "MST01"), TablePicker.parse("factura, mst01, FACTURA", NAMES));
   }
 
   @Test
