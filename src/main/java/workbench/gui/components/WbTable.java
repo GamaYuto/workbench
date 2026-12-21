@@ -101,6 +101,7 @@ import workbench.db.WbConnection;
 import workbench.gui.WbSwingUtilities;
 import workbench.gui.actions.DisplayDataFormAction;
 import workbench.gui.actions.EnableImagePreviewAction;
+import workbench.gui.actions.ExportToExcelAction;
 import workbench.gui.actions.FilterDataAction;
 import workbench.gui.actions.OptimizeAllColumnsAction;
 import workbench.gui.actions.OptimizeColumnWidthAction;
@@ -206,6 +207,7 @@ public class WbTable
   private TableReplacer replacer;
 
   private SaveDataAsAction saveDataAsAction;
+  private ExportToExcelAction exportExcelAction;
 
   private CopyDataAction copyDataAction;
   private CopyAsSqlInsertAction copyInsertAction;
@@ -327,12 +329,15 @@ public class WbTable
     this.saveDataAsAction = new SaveDataAsAction(this);
 
     this.saveDataAsAction.setEnabled(true);
+    this.exportExcelAction = new ExportToExcelAction(this);
 
     this.filterAction = new FilterDataAction(this, FilterDefinitionManager.getDefaultInstance());
     this.resetFilterAction = new ResetFilterAction(this);
 
     this.setBorder(WbSwingUtilities.EMPTY_BORDER);
     this.addPopupAction(this.saveDataAsAction, false);
+    // Excel is directly available in the popup menu, so that the result can be exported with a single click
+    this.addPopupAction(this.exportExcelAction, false);
     this.addPopupAction(this.copyDataAction, true);
 
 
@@ -972,7 +977,7 @@ public class WbTable
 
     WbAction.dispose(copySelectedAsInsertAction, copySelectedAsMergeAction, copySelectedAsUpdateAction,
       copySelectedAsDeleteInsertAction, copySelectedDeleteAction, copySelectedAsDBUnitXMLAction, copyDbUnitXMLAction, copyInsertAction,
-      copyDeleteInsertAction, copyDeleteAction, copyMergeAction, copyUpdateAction, saveDataAsAction, copyDataAction, filterAction,
+      copyDeleteInsertAction, copyDeleteAction, copyMergeAction, copyUpdateAction, saveDataAsAction, exportExcelAction, copyDataAction, filterAction,
       copyJsonAction, copyMarkdownAction, copySelectedAsJsonAction, copySelectedAsMarkdownAction,
       resetFilterAction, resetHighlightAction, optimizeAllCol, optimizeCol, printDataAction,  printPreviewAction, setColWidth,
       sortAscending, sortDescending, transposeRow);
@@ -2866,6 +2871,11 @@ public class WbTable
     if (this.saveDataAsAction != null)
     {
       saveDataAsAction.setEnabled(hasRows);
+    }
+
+    if (this.exportExcelAction != null)
+    {
+      exportExcelAction.setEnabled(hasRows);
     }
 
     if (this.copyDataAction != null)
