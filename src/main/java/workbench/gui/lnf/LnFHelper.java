@@ -276,8 +276,14 @@ public class LnFHelper
 
   private String getDefaultLookAndFeel()
   {
-    if (PlatformHelper.isLinux() && lnfManager.isFlatLafLibPresent())
+    // FlatLaf gives a more modern look than the system look and feel on all platforms.
+    // It is only used if the user did not choose a look and feel.
+    if (lnfManager.isFlatLafLibPresent() && Settings.getInstance().getBoolProperty("workbench.gui.lnf.default.flatlaf", true))
     {
+      if (PlatformHelper.isMacOS())
+      {
+        return LnFDefinition.FLATLAF_MAC_LIGHT_CLASS;
+      }
       return LnFDefinition.FLATLAF_LIGHT_CLASS;
     }
     return UIManager.getSystemLookAndFeelClassName();

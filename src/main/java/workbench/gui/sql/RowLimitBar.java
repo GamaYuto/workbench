@@ -20,6 +20,7 @@ package workbench.gui.sql;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
+import java.awt.Insets;
 import java.text.NumberFormat;
 
 import javax.swing.BorderFactory;
@@ -54,21 +55,22 @@ public class RowLimitBar
     Color line = UIManager.getColor("Component.borderColor");
     if (line == null) line = UIManager.getColor("Separator.foreground");
     Border top = line == null ? BorderFactory.createEmptyBorder(1, 0, 0, 0) : BorderFactory.createMatteBorder(1, 0, 0, 0, line);
-    setBorder(BorderFactory.createCompoundBorder(top, BorderFactory.createEmptyBorder(3, 8, 3, 4)));
+    setBorder(BorderFactory.createCompoundBorder(top, BorderFactory.createEmptyBorder(4, 10, 4, 6)));
 
-    Color bg = UIManager.getColor("Component.focusColor");
+    Color accent = UIManager.getColor("Component.accentColor");
+    if (accent == null) accent = UIManager.getColor("Component.focusColor");
     Color base = UIManager.getColor("Panel.background");
-    if (bg != null && base != null)
+    if (accent != null && base != null)
     {
-      setBackground(mix(base, bg, 0.12));
+      setBackground(mix(base, accent, 0.15));
     }
 
     add(message, BorderLayout.CENTER);
 
     JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
     buttons.setOpaque(false);
-    styleAsLink(loadMore);
-    styleAsLink(loadAll);
+    styleButton(loadMore);
+    styleButton(loadAll);
     buttons.add(loadMore);
     buttons.add(loadAll);
     add(buttons, BorderLayout.EAST);
@@ -78,10 +80,11 @@ public class RowLimitBar
     setVisible(false);
   }
 
-  private static void styleAsLink(JButton button)
+  private static void styleButton(JButton button)
   {
-    // FlatLaf: render the button without a border, like a toolbar button
-    button.putClientProperty("JButton.buttonType", "toolBarButton");
+    // a bit smaller than a normal button, so the bar does not take too much space
+    button.putClientProperty("JComponent.sizeVariant", "small");
+    button.setMargin(new Insets(1, 8, 1, 8));
     button.setFocusable(false);
   }
 

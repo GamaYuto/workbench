@@ -1059,7 +1059,8 @@ public class GuiSettings
 
   public static boolean getUseAlternateRowColor()
   {
-    return Settings.getInstance().getBoolProperty("workbench.gui.table.alternate.use", false);
+    // alternating row colors make big results easier to read
+    return Settings.getInstance().getBoolProperty("workbench.gui.table.alternate.use", true);
   }
 
   public static void setUseAlternateRowColor(boolean flag)
@@ -1173,8 +1174,24 @@ public class GuiSettings
 
   public static Color getAlternateRowColor()
   {
-    Color defColor = (getUseAlternateRowColor() ? new Color(245,245,245) : null);
+    Color defColor = (getUseAlternateRowColor() ? getDefaultAlternateRowColor() : null);
     return Settings.getInstance().getColor("workbench.gui.table.alternate.color", defColor);
+  }
+
+  /**
+   * A color for every second row that is derived from the table colors of the current look and feel,
+   * so that it also works with dark themes.
+   */
+  private static Color getDefaultAlternateRowColor()
+  {
+    Color bg = UIManager.getColor("Table.background");
+    Color fg = UIManager.getColor("Table.foreground");
+    if (bg == null || fg == null) return new Color(245,245,245);
+    double factor = 0.035;
+    int r = (int)Math.round(bg.getRed() + (fg.getRed() - bg.getRed()) * factor);
+    int g = (int)Math.round(bg.getGreen() + (fg.getGreen() - bg.getGreen()) * factor);
+    int b = (int)Math.round(bg.getBlue() + (fg.getBlue() - bg.getBlue()) * factor);
+    return new Color(r, g, b);
   }
 
   public static void setAlternateRowColor(Color c)
