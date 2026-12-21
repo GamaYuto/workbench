@@ -22,4 +22,12 @@ import workbench.gui.sql.DwPanel;
 public interface PanelReloader
 {
   void startReloadPanel(DwPanel panel);
+
+  /**
+   * Returns true if the result can be retrieved again right now (i.e. the connection is not busy).
+   */
+  default boolean canReload()
+  {
+    return true;
+  }
 }

@@ -222,4 +222,53 @@ public class TableSelectBuilderTest
     assertEquals("select * from person", sql.trim());
   }
 
+  @Test
+  public void testTableDataWithMaxRows()
+    throws Exception
+  {
+    TableSelectBuilder builder = new TableSelectBuilder(null, "junittabledata");
+    builder.setTemplate("select %columnlist% from %table_name% " + TableSelectBuilder.LIMIT_EXPRESSION_PLACEHOLDER);
+    builder.setLimitClause("LIMIT " + TableSelectBuilder.MAX_ROWS_PLACEHOLDER);
+    TableIdentifier tbl = new TableIdentifier("person");
+    List<ColumnIdentifier> cols = new ArrayList<>();
+
+    // the existing method must still retrieve all rows
+    String sql = builder.getSelectForTableData(tbl, cols, true);
+    assertEquals("-- @WbResult person\nselect * from person;", sql);
+
+    sql = builder.getSelectForTableData(tbl, cols, true, 100);
+    assertEquals("-- @WbResult person\nselect * from person LIMIT 100;", sql);
+
+    sql = builder.getSelectForTableData(tbl, cols, false, 100);
+    assertEquals("select * from person LIMIT 100;", sql);
+
+    sql = builder.getSelectForTableData(tbl, cols, false, 0);
+    assertEquals("select * from person;", sql);
+  }
+
+  @Test
+  public void testTableDataWithWhere()
+    throws Exception
+  {
+    TableIdentifier tbl = new TableIdentifier("person");
+    List<ColumnIdentifier> cols = new ArrayList<>();
+
+    // the condition must be in front of the ORDER BY and the limit
+    TableSelectBuilder builder = new TableSelectBuilder(null, "junittabledata");
+    builder.setTemplate("select %columnlist% from %table_name% " + TableSelectBuilder.ORDER_BY_PLACEHOLDER + " " + TableSelectBuilder.LIMIT_EXPRESSION_PLACEHOLDER);
+    builder.setLimitClause("LIMIT " + TableSelectBuilder.MAX_ROWS_PLACEHOLDER);
+    String sql = builder.getSelectForTableData(tbl, cols, false, 100, "id = 1");
+    assertEquals("select * from person\nWHERE id = 1\n LIMIT 100;", sql);
+
+    sql = builder.getSelectForTableData(tbl, cols, false, 100, "  ");
+    assertEquals("select * from person  LIMIT 100;", sql);
+
+    // without ORDER BY the condition is added to the end of the template
+    builder = new TableSelectBuilder(null, "junittabledata");
+    builder.setTemplate("select %limit_expression% %columnlist% from %table_name% with (nolock)");
+    builder.setLimitClause("TOP %max_rows%".replace("%max_rows%", TableSelectBuilder.MAX_ROWS_PLACEHOLDER));
+    sql = builder.getSelectForTableData(tbl, cols, false, 10, "id = 1");
+    assertEquals("select TOP 10 * from person with (nolock)\nWHERE id = 1;", sql);
+  }
+
 }

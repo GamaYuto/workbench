@@ -137,6 +137,16 @@ public class DbTreeSettings
     return Settings.getInstance().getBoolProperty(SETTINGS_PREFIX + prop, true);
   }
 
+  /**
+   * The number of rows that are retrieved when the user chooses to display "only the first rows" of a table
+   * through the context menu of the DbTree.
+   */
+  public static int getTableDataMaxRows()
+  {
+    int rows = Settings.getInstance().getIntProperty(SETTINGS_PREFIX + "tabledata.maxrows", 100);
+    return rows > 0 ? rows : 100;
+  }
+
   public static boolean autoExpandFilteredNodes()
   {
     return Settings.getInstance().getBoolProperty(SETTINGS_PREFIX + "filter.autoexpand", true);

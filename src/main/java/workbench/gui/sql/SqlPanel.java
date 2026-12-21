@@ -1703,6 +1703,15 @@ public class SqlPanel
     this.fireFilenameChanged(aName);
   }
 
+  /**
+   * Change the "max rows" setting of this panel (0 = unlimited).
+   */
+  public void setMaxRows(int max)
+  {
+    if (this.statusBar == null) return;
+    this.statusBar.setMaxRows(Math.max(max, 0));
+  }
+
   public File getCurrentFile()
   {
     if (this.editor == null) return null;
@@ -2324,6 +2333,12 @@ public class SqlPanel
     {
       startReloadPanel(result);
     }
+  }
+
+  @Override
+  public boolean canReload()
+  {
+    return !isConnectionBusy();
   }
 
   @Override

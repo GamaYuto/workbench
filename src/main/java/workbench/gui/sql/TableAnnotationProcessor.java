@@ -34,6 +34,7 @@ import workbench.gui.macros.MacroMenuBuilder;
 
 import workbench.storage.DataStore;
 
+import workbench.sql.annotations.ColumnFilterAnnotation;
 import workbench.sql.annotations.KeepResultAnnotation;
 import workbench.sql.annotations.MacroAnnotation;
 import workbench.sql.annotations.OptimizeRowHeightAnnotation;
@@ -63,7 +64,8 @@ public class TableAnnotationProcessor
     List<WbAnnotation> annotations = WbAnnotation.readAllAnnotations(sql,
                                                   new ScrollAnnotation(), new MacroAnnotation(),
                                                   new RefreshAnnotation(), new OptimizeRowHeightAnnotation(),
-                                                  new KeepResultAnnotation(), new ReadOnlyAnnotation());
+                                                  new KeepResultAnnotation(), new ReadOnlyAnnotation(),
+                                                  new ColumnFilterAnnotation());
 
     List<MacroAnnotation> macros = new ArrayList<>();
 
@@ -115,6 +117,17 @@ public class TableAnnotationProcessor
       else if (annotation.is(ReadOnlyAnnotation.ANNOTATION))
       {
         panel.setReadOnly(true);
+      }
+      else if (annotation.is(ColumnFilterAnnotation.ANNOTATION))
+      {
+        tbl.setColumnFilterVisible(true);
+
+        // if the annotation contains the table, the rows are searched in the database
+        String tableExpression = StringUtil.trimToNull(annotation.getValue());
+        if (reloader != null && tableExpression != null)
+        {
+          tbl.setColumnFilterServerSearch(new TableDataSearch(reloader, panel, tableExpression));
+        }
       }
     }
 

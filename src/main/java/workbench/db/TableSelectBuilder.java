@@ -148,7 +148,31 @@ public class TableSelectBuilder
 
   public String getSelectForTableData(TableIdentifier table, List<ColumnIdentifier> columns, boolean withAnnotation)
   {
-    String sql = getSelectForColumns(table, columns, -1);
+    return getSelectForTableData(table, columns, withAnnotation, -1);
+  }
+
+  /**
+   * Create a SELECT statement to display the data of a table.
+   *
+   * @param maxRows  the maximum number of rows to retrieve. If &lt;= 0 all rows are retrieved.
+   *                 The limit is only applied if the DBMS has a LIMIT expression configured.
+   */
+  public String getSelectForTableData(TableIdentifier table, List<ColumnIdentifier> columns, boolean withAnnotation, int maxRows)
+  {
+    return getSelectForTableData(table, columns, withAnnotation, maxRows, null);
+  }
+
+  /**
+   * Create a SELECT statement to display the data of a table.
+   *
+   * @param maxRows  the maximum number of rows to retrieve. If &lt;= 0 all rows are retrieved.
+   *                 The limit is only applied if the DBMS has a LIMIT expression configured.
+   * @param where    the condition for the WHERE clause (without the WHERE keyword), may be null
+   */
+  public String getSelectForTableData(TableIdentifier table, List<ColumnIdentifier> columns, boolean withAnnotation, int maxRows, String where)
+  {
+    String sql = getSelectForColumns(table, columns, null, maxRows, where);
+    if (sql == null) return null;
     StringBuilder select = new StringBuilder(sql.length() + 40);
     if (withAnnotation)
     {
@@ -180,6 +204,11 @@ public class TableSelectBuilder
   }
 
   public String getSelectForColumns(TableIdentifier table, List<ColumnIdentifier> columns, String sortCols, int maxRows)
+  {
+    return getSelectForColumns(table, columns, sortCols, maxRows, null);
+  }
+
+  public String getSelectForColumns(TableIdentifier table, List<ColumnIdentifier> columns, String sortCols, int maxRows, String where)
   {
     if (table == null)
     {
@@ -239,9 +268,28 @@ public class TableSelectBuilder
     }
 
     String select = replacePlaceholders(table, selectCols, maxRows);
+    select = applyWhere(select, where);
     select = applyOrderBy(select, sortCols);
 
     return select;
+  }
+
+  /**
+   * Add the WHERE condition to the SELECT.
+   *
+   * The condition is inserted in front of the ORDER BY placeholder. If the template does not contain
+   * that placeholder, the condition is appended to the statement.
+   */
+  private String applyWhere(String sql, String where)
+  {
+    if (StringUtil.isBlank(where)) return sql;
+    String condition = "\nWHERE " + where.trim() + "\n";
+    int pos = sql.indexOf(ORDER_BY_PLACEHOLDER);
+    if (pos > -1)
+    {
+      return sql.substring(0, pos).stripTrailing() + condition + sql.substring(pos);
+    }
+    return sql.stripTrailing() + condition;
   }
 
   private String applyOrderBy(String sql, String sortCols)

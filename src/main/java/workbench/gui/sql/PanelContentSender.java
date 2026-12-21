@@ -45,6 +45,17 @@ public class PanelContentSender
 
   public void showResult(String sql, String comment, int panelIndex, ResultReceiver.ShowType showHow)
   {
+    showResult(sql, comment, panelIndex, showHow, -1);
+  }
+
+  /**
+   * Run the SQL in the given panel and display the result.
+   *
+   * @param maxRows  if &gt;= 0 the "max rows" setting of the target panel is changed to this value (0 = unlimited).
+   *                 If &lt; 0 the setting of the panel is not changed.
+   */
+  public void showResult(String sql, String comment, int panelIndex, ResultReceiver.ShowType showHow, int maxRows)
+  {
     if (sql == null) return;
 
     // This should not be done in the background thread
@@ -52,6 +63,11 @@ public class PanelContentSender
     final SqlPanel panel = selectPanel(panelIndex, false);
 
     if (panel == null) return;
+
+    if (maxRows >= 0)
+    {
+      panel.setMaxRows(maxRows);
+    }
 
     final ResultReceiver.ShowType type;
     if (panel.hasFileLoaded() && (showHow == ResultReceiver.ShowType.appendText || showHow == ResultReceiver.ShowType.replaceText))

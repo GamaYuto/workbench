@@ -18,6 +18,7 @@
 package workbench.gui.components;
 
 import java.awt.Color;
+import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Cursor;
@@ -56,6 +57,7 @@ import javax.swing.CellEditor;
 import javax.swing.InputMap;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
+import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JPopupMenu.Separator;
 import javax.swing.JScrollPane;
@@ -117,6 +119,7 @@ import workbench.gui.actions.ScrollToColumnAction;
 import workbench.gui.actions.SetColumnWidthAction;
 import workbench.gui.actions.SortAscendingAction;
 import workbench.gui.actions.SortDescendingAction;
+import workbench.gui.actions.ToggleColumnFilterAction;
 import workbench.gui.actions.TransposeRowAction;
 import workbench.gui.actions.WbAction;
 import workbench.gui.actions.clipboard.CopyAction;
@@ -236,6 +239,10 @@ public class WbTable
 
   private FilterDataAction filterAction;
   private ResetFilterAction resetFilterAction;
+
+  private ToggleColumnFilterAction columnFilterAction;
+  private ColumnFilterRow columnFilterRow;
+  private JPanel columnFilterHeader;
 
   private PrintAction printDataAction;
   private PrintPreviewAction printPreviewAction;
@@ -385,6 +392,9 @@ public class WbTable
     }
 
     this.addPopupAction(resetHighlightAction, false);
+
+    this.columnFilterAction = new ToggleColumnFilterAction(this);
+    this.addPopupAction(this.columnFilterAction, false);
 
     InputMap im = this.getInputMap(WHEN_FOCUSED);
     ActionMap am = this.getActionMap();
@@ -961,6 +971,11 @@ public class WbTable
     }
 
     WbSwingUtilities.removeAllListeners(this);
+    if (this.columnFilterRow != null)
+    {
+      this.columnFilterRow.dispose();
+      this.columnFilterRow = null;
+    }
     reset();
 
     if (this.rowResizer != null)
@@ -980,7 +995,7 @@ public class WbTable
       copyDeleteInsertAction, copyDeleteAction, copyMergeAction, copyUpdateAction, saveDataAsAction, exportExcelAction, copyDataAction, filterAction,
       copyJsonAction, copyMarkdownAction, copySelectedAsJsonAction, copySelectedAsMarkdownAction,
       resetFilterAction, resetHighlightAction, optimizeAllCol, optimizeCol, printDataAction,  printPreviewAction, setColWidth,
-      sortAscending, sortDescending, transposeRow);
+      sortAscending, sortDescending, transposeRow, columnFilterAction);
 
     Settings.getInstance().removePropertyChangeListener(sortRenderer);
     WbSwingUtilities.removeAllListeners(this);
@@ -1225,6 +1240,9 @@ public class WbTable
       this.showFocusPending = false;
       showFocusBorder();
     }
+
+    // JTable always installs its plain header, so the filter boxes have to be added again
+    installColumnFilterHeader();
     this.checkMouseListener();
     initWheelZoom();
   }
@@ -1626,13 +1644,25 @@ public class WbTable
 
   public void resetFilter()
   {
+    resetFilter(true);
+  }
+
+  public void resetFilter(boolean adjustColumns)
+  {
     this.currentFilter = null;
+    if (this.columnFilterRow != null && !this.columnFilterRow.isApplyingFilter() && !this.columnFilterRow.isWaitingForData())
+    {
+      this.columnFilterRow.clearTexts();
+    }
     if (this.dwModel == null) return;
     try
     {
       saveRowHeaderState();
       this.dwModel.resetFilter();
-      adjustRowsAndColumns();
+      if (adjustColumns)
+      {
+        adjustRowsAndColumns();
+      }
     }
     finally
     {
@@ -1659,6 +1689,11 @@ public class WbTable
   {
     if (dwModel == null) return;
     cancelEditing();
+    if (this.columnFilterRow != null && !this.columnFilterRow.isApplyingFilter())
+    {
+      // the filter was defined elsewhere (e.g. with the filter dialog)
+      this.columnFilterRow.clearTexts();
+    }
     lastFilter = filter;
     currentFilter = filter;
     dwModel.applyFilter(filter);
@@ -1667,6 +1702,90 @@ public class WbTable
       adjustRowsAndColumns();
     }
     WbSwingUtilities.repaintLater(getParent());
+  }
+
+  /**
+   * Returns true if the boxes to filter the rows are displayed below the column headers.
+   */
+  public boolean isColumnFilterVisible()
+  {
+    return columnFilterRow != null;
+  }
+
+  /**
+   * Show or hide the boxes to filter the rows below the column headers.
+   *
+   * @see ColumnFilterRow
+   */
+  public void setColumnFilterVisible(boolean flag)
+  {
+    if (flag == isColumnFilterVisible()) return;
+
+    if (flag)
+    {
+      columnFilterRow = new ColumnFilterRow(this);
+      installColumnFilterHeader();
+    }
+    else
+    {
+      ColumnFilterRow row = columnFilterRow;
+      columnFilterRow = null;
+      row.dispose();
+      if (isFiltered())
+      {
+        resetFilter(false);
+      }
+      if (scrollPane != null && columnFilterHeader != null)
+      {
+        columnFilterHeader.removeAll();
+        columnFilterHeader = null;
+        scrollPane.setColumnHeaderView(getTableHeader());
+      }
+    }
+
+    if (columnFilterAction != null)
+    {
+      columnFilterAction.setSwitchedOn(flag);
+    }
+  }
+
+  /**
+   * Define that the rows entered in the filter boxes are searched in the database.
+   *
+   * Does nothing if the filter boxes are not displayed.
+   */
+  public void setColumnFilterServerSearch(ColumnFilterRow.ServerSearch search)
+  {
+    if (columnFilterRow != null)
+    {
+      columnFilterRow.setServerSearch(search);
+    }
+  }
+
+  /**
+   * Put the cursor into the first box of the column filter (if it is displayed).
+   */
+  public void focusColumnFilter()
+  {
+    if (columnFilterRow != null)
+    {
+      columnFilterRow.focusFirstField();
+    }
+  }
+
+  private void installColumnFilterHeader()
+  {
+    if (columnFilterRow == null || scrollPane == null) return;
+
+    if (columnFilterHeader == null)
+    {
+      columnFilterHeader = new JPanel(new BorderLayout(0, 0));
+    }
+    columnFilterHeader.removeAll();
+    columnFilterHeader.add(getTableHeader(), BorderLayout.NORTH);
+    columnFilterHeader.add(columnFilterRow, BorderLayout.SOUTH);
+    scrollPane.setColumnHeaderView(columnFilterHeader);
+    columnFilterHeader.revalidate();
   }
 
   public SortDefinition getCurrentSortColumns()

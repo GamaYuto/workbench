@@ -136,7 +136,10 @@ class ContextMenuFactory
     {
       if (window instanceof MainWindow mainWindow)
       {
-        EditorTabSelectMenu showSelect = new EditorTabSelectMenu(ResourceMgr.getString("MnuTxtShowTableData"), "LblShowDataInNewTab", "LblDbTreePutSelectInto", mainWindow, true);
+        ShowTableDataAction showData = new ShowTableDataAction(dbTree);
+        menu.add(showData);
+
+        EditorTabSelectMenu showSelect =new EditorTabSelectMenu(ResourceMgr.getString("MnuTxtShowTableData"), "LblShowDataInNewTab", "LblDbTreePutSelectInto", mainWindow, true);
         showSelect.setPasteType(PasteType.insert);
         showSelect.setObjectList(dbTree);
         showSelect.setUseColumnListForTableData(DbTreeSettings.useColumnListForTableDataDisplay(dbTree.getConnection().getDbId()));
