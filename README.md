@@ -23,6 +23,20 @@ Este es el repositorio Git público del proyecto.
 - **Modo consola** para trabajar sin entorno gráfico.
 - Apariencia moderna con [FlatLaf](https://www.formdev.com/flatlaf/).
 
+## Capturas
+
+Ventana principal con el explorador de objetos, el editor SQL y los resultados (con la fila de filtros bajo cada columna):
+
+![Ventana principal](docs/capturas/principal.png)
+
+Diagrama entidad-relación de las tablas de un esquema. Al pasar el cursor sobre una tabla se resaltan sus relaciones y se atenúa el resto:
+
+| Diagrama E-R | Tabla resaltada |
+| --- | --- |
+| ![Diagrama E-R](docs/capturas/diagrama-er.png) | ![Diagrama E-R con una tabla resaltada](docs/capturas/diagrama-er-resaltado.png) |
+
+*Las capturas usan una base de datos de ejemplo con datos inventados.*
+
 ## Requisitos
 
 - **Sistema operativo**: Windows, Linux o macOS.
