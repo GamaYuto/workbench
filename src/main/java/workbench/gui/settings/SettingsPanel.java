@@ -113,6 +113,7 @@ public class SettingsPanel
     pages.add(new OptionPanelPage("WindowTitleOptionsPanel", "LblSettingsWinTitle"));
     pages.add(new OptionPanelPage("GlobalSshHostsPanel", "LblSshGlobalCfg"));
     pages.add(new OptionPanelPage("ExternalToolsPanel", "LblExternalTools"));
+    pages.add(new OptionPanelPage("AiOptionsPanel", "LblAiOptions"));
     pages.add(new OptionPanelPage("LnFOptionsPanel", "LblLnFOptions"));
     pages.add(new OptionPanelPage("LoggingOptionsPanel", "LblLoggingOptions"));
     for (int i=0; i < pages.size(); i++)
