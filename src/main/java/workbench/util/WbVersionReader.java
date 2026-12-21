@@ -23,6 +23,7 @@ import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 import javax.swing.Timer;
@@ -48,6 +49,9 @@ public class WbVersionReader
   private Timer timeout;
   private ActionListener client;
   private Thread readThread;
+  private String downloadUrl;
+  private long downloadSize;
+  private String downloadSha256;
 
   /**
    * Constructor only for unit testing
@@ -91,7 +95,8 @@ public class WbVersionReader
     try
     {
       // The latest version of this build is published as a GitHub release
-      URL url = new URL(ForkInfo.LATEST_RELEASE_API);
+      // (the address can only be replaced with a system property, which is used by the tests)
+      URL url = new URL(System.getProperty(UpdateInstaller.PROP_API_URL, ForkInfo.LATEST_RELEASE_API));
 
       URLConnection conn = url.openConnection();
       conn.setRequestProperty("User-Agent", this.userAgent);
@@ -160,6 +165,61 @@ public class WbVersionReader
       String date = published.toString();
       this.currentStableBuildDate = date.length() >= 10 ? date.substring(0, 10) : date;
     }
+    parseDownload(release.get("assets"));
+  }
+
+  /**
+   * Looks for the package (sqlworkbench-X.Y.Z.zip) in the files of the release.
+   */
+  private void parseDownload(Object assets)
+  {
+    this.downloadUrl = null;
+    this.downloadSize = -1;
+    this.downloadSha256 = null;
+    if (!(assets instanceof List<?> list)) return;
+
+    for (Object item : list)
+    {
+      if (!(item instanceof Map<?, ?> asset)) continue;
+      Object name = asset.get("name");
+      Object url = asset.get("browser_download_url");
+      if (name == null || url == null) continue;
+      if (!name.toString().toLowerCase().matches("sqlworkbench.*\\.zip")) continue;
+
+      this.downloadUrl = url.toString();
+      Object size = asset.get("size");
+      this.downloadSize = (size instanceof Number n) ? n.longValue() : -1;
+      Object digest = asset.get("digest");
+      if (digest != null && digest.toString().toLowerCase().startsWith("sha256:"))
+      {
+        this.downloadSha256 = digest.toString().substring("sha256:".length()).trim().toLowerCase();
+      }
+      return;
+    }
+  }
+
+  /**
+   * The address of the package of the latest release (a zip file), or null if the release does not have one.
+   */
+  public String getDownloadUrl()
+  {
+    return downloadUrl;
+  }
+
+  /**
+   * The size of the package in bytes, -1 if unknown.
+   */
+  public long getDownloadSize()
+  {
+    return downloadSize;
+  }
+
+  /**
+   * The SHA-256 checksum of the package (hex), or null if GitHub did not report one.
+   */
+  public String getDownloadSha256()
+  {
+    return downloadSha256;
   }
 
   public UpdateVersion getAvailableUpdate(VersionNumber current)
