@@ -4,7 +4,8 @@ SQL Workbench/J es una herramienta de consulta SQL para bases de datos, independ
 
 Este es el repositorio Git público del proyecto.
 
-- Página principal y descargas: http://www.sql-workbench.eu
+- **Descargar esta versión (instalable): https://github.com/JNACHO2001/workbench/releases/latest**
+- Página del proyecto original: http://www.sql-workbench.eu
 - Licencia: https://www.sql-workbench.eu/manual/license.html
 - Código bajo licencia Apache 2.0 (ver [`LICENSE`](LICENSE))
 
@@ -29,7 +30,7 @@ Este es el repositorio Git público del proyecto.
 
 ## Ejecución
 
-Descarga la versión compilada desde la página oficial y usa los scripts de arranque incluidos en [`scripts/`](scripts):
+Descarga el archivo `sqlworkbench-X.Y.Z.zip` de la [última versión](https://github.com/JNACHO2001/workbench/releases/latest), descomprímelo donde quieras y usa los scripts de arranque incluidos (también están en [`scripts/`](scripts)):
 
 | Plataforma | Interfaz gráfica | Modo consola |
 |---|---|---|
