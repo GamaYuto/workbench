@@ -24,13 +24,31 @@ Este es el repositorio Git público del proyecto.
 
 ## Requisitos
 
-- **Java 21 o superior** (el proyecto se compila con `maven.compiler.target = 21`).
-- El **controlador JDBC** de la base de datos que quieras usar. Se configura desde la propia aplicación; el proyecto incluye plantillas de controladores y la lista de controladores disponibles en Maven.
+- **Sistema operativo**: Windows, Linux o macOS.
+- **Java 21 o superior** instalado en el equipo. Si no lo tienes, el zip incluye `download_jre.cmd` (Windows) y `download_jre.sh` (Linux / macOS), que descargan uno junto a la aplicación.
+- El **controlador JDBC** de la base de datos a la que te quieras conectar (por ejemplo, el de PostgreSQL o el de Informix). No viene incluido: se descarga o se indica desde la propia aplicación (*Archivo > Administrar drivers...*).
 - Opcional: las bibliotecas adicionales para funciones concretas (por ejemplo, exportación a Excel o JNA) se copian en la carpeta `ext`.
+
+No hace falta instalar nada más ni tener permisos de administrador: el programa es portátil.
+
+## Cómo instalarlo
+
+1. Descarga `sqlworkbench-X.Y.Z.zip` de la [última versión](https://github.com/JNACHO2001/workbench/releases/latest) (en la sección *Assets*). No descargues *Source code*: es solo el código fuente.
+2. **Descomprime todo el zip** en una carpeta, por ejemplo `C:\SQLWorkbench`. No lo abras desde dentro del zip.
+3. Ábrelo:
+   - **Windows**: doble clic en `sqlworkbench.cmd`.
+   - **Linux / macOS**: en una terminal, `chmod +x sqlworkbench.sh` (solo la primera vez) y luego `./sqlworkbench.sh`.
+4. Para conectarte a tu base de datos, indica el driver JDBC de ese motor en *Archivo > Administrar drivers...*.
+
+**Actualizar**: descomprime la versión nueva en otra carpeta. Tus conexiones y tu configuración se guardan fuera de la carpeta del programa, así que se conservan.
+
+**Desinstalar**: borra la carpeta del programa.
+
+**Si no abre**: comprueba que descomprimiste todo el zip y que tienes Java 21 o superior (`java -version`). En Windows, abre la carpeta, escribe `cmd` en la barra de direcciones, pulsa Enter y ejecuta `sqlworkbench.cmd` desde esa ventana para ver el mensaje de error. Hasta la versión 1.2.0, el programa no abría si la carpeta tenía paréntesis en el nombre (por ejemplo `sqlworkbench (1)`); está corregido desde la 1.2.1.
 
 ## Ejecución
 
-Descarga el archivo `sqlworkbench-X.Y.Z.zip` de la [última versión](https://github.com/JNACHO2001/workbench/releases/latest), descomprímelo donde quieras y usa los scripts de arranque incluidos (también están en [`scripts/`](scripts)):
+Una vez descomprimido, los scripts de arranque incluidos (también están en [`scripts/`](scripts)) son:
 
 | Plataforma | Interfaz gráfica | Modo consola |
 |---|---|---|
