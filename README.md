@@ -23,6 +23,7 @@ Este es el repositorio Git público del proyecto.
 - **Lenguaje de scripting propio** con comandos `Wb*` (variables, ejecución de scripts, condiciones, etc.), útil para automatizar tareas por lotes.
 - **Modo consola** para trabajar sin entorno gráfico.
 - Apariencia moderna con [FlatLaf](https://www.formdev.com/flatlaf/).
+- **Actualización desde el programa**: *Ayuda > Buscar actualizaciones* descarga e instala la versión nueva de las Releases de este repositorio, con tu confirmación.
 
 ## Capturas
 
@@ -83,11 +84,21 @@ No hace falta instalar nada más ni tener permisos de administrador: el programa
    - **Linux / macOS**: en una terminal, `chmod +x sqlworkbench.sh` (solo la primera vez) y luego `./sqlworkbench.sh`.
 4. Para conectarte a tu base de datos, indica el driver JDBC de ese motor en *Archivo > Administrar drivers...*.
 
-**Actualizar**: el programa avisa cuando hay una versión nueva en las [Releases](https://github.com/JNACHO2001/workbench/releases/latest) de este repositorio, y también puedes buscarla tú en *Ayuda > Buscar actualizaciones* (el menú *Ayuda* solo tiene esa opción y *Acerca de*). Si hay una versión nueva, la ventana muestra el botón **Actualizar ahora**: te pregunta si quieres actualizar, descarga el zip de la versión nueva (con porcentaje de avance; si cierras la ventana, se cancela), comprueba que el archivo está completo y, al aceptar, cierra el programa (te pregunta si hay algo sin guardar), copia los archivos nuevos sobre la carpeta del programa y lo abre otra vez con la versión nueva. No se toca nada hasta que el programa se cierra; si algún archivo no se puede reemplazar, se devuelve todo como estaba y se abre la versión anterior (el detalle queda en un archivo `update.log` dentro de la carpeta temporal `sqlworkbench-update-...`). Tus conexiones y tu configuración se guardan fuera de la carpeta del programa, así que se conservan. Si el programa no puede reemplazarse solo (por ejemplo, la carpeta no permite escribir), el botón dice **Descargar la versión nueva** y abre la página de descarga: descomprime el zip en otra carpeta.
+**Actualizar**: el programa avisa cuando hay una versión nueva en las [Releases](https://github.com/JNACHO2001/workbench/releases/latest) de este repositorio, y también puedes buscarla tú en *Ayuda > Buscar actualizaciones* (el menú *Ayuda* solo tiene esa opción y *Acerca de*). Si hay una versión nueva, la ventana muestra el botón **Actualizar ahora**: te pregunta si quieres actualizar, descarga el zip de la versión nueva (con porcentaje de avance; si cierras la ventana, se cancela), comprueba que el archivo está completo y, al aceptar, cierra el programa (te pregunta si hay algo sin guardar), copia los archivos nuevos sobre la carpeta del programa y lo abre otra vez con la versión nueva. No se toca nada hasta que el programa se cierra; si algún archivo no se puede reemplazar, se devuelve todo como estaba y se abre la versión anterior (el detalle queda en un archivo `update.log` dentro de la carpeta temporal `sqlworkbench-update-...`). Tus conexiones y tu configuración se guardan fuera de la carpeta del programa, así que se conservan. Las versiones 1.2.2 y anteriores no tienen el botón *Actualizar ahora*: para pasar a la 1.3.0 descarga el zip y descomprímelo en otra carpeta; de ahí en adelante puedes actualizar desde el programa. Si el programa no puede reemplazarse solo (por ejemplo, la carpeta no permite escribir), el botón dice **Descargar la versión nueva** y abre la página de descarga: descomprime el zip en otra carpeta.
 
 **Desinstalar**: borra la carpeta del programa.
 
 **Si no abre**: comprueba que descomprimiste todo el zip y que tienes Java 21 o superior (`java -version`). En Windows, abre la carpeta, escribe `cmd` en la barra de direcciones, pulsa Enter y ejecuta `sqlworkbench.cmd` desde esa ventana para ver el mensaje de error. Hasta la versión 1.2.0, el programa no abría si la carpeta tenía paréntesis en el nombre (por ejemplo `sqlworkbench (1)`); está corregido desde la 1.2.1.
+
+## Novedades de la versión 1.3.0
+
+- **Asistente de IA para escribir SQL** (Claude, ChatGPT, Gemini y DeepSeek, con tu propia clave): lee la estructura de tu base, detecta el motor y deja la consulta en el editor para que la revises. Nunca se ejecuta sola y solo envía la estructura, nunca los datos. Ver [Asistente de IA para escribir SQL](#asistente-de-ia-para-escribir-sql).
+  - Se abre con el botón de la barra, *SQL > Asistente de IA...* o `Ctrl+Mayús+I`.
+  - En bases con muchas tablas, primero la IA elige las tablas que necesita y después se leen solo esas.
+  - La estructura se lee en segundo plano al conectar, con una conexión aparte: tus consultas y tu conexión no se bloquean.
+  - Si la consulta modifica datos (`UPDATE`, `DELETE`, `DROP`...), avisa antes. Si seleccionas una consulta, el asistente la reemplaza completa.
+- ***Ayuda > Buscar actualizaciones* instala la versión nueva**: pregunta, descarga, cierra el programa, copia los archivos y lo abre otra vez, conservando tus conexiones y tu configuración. Si algo falla, vuelve a la versión anterior. El menú *Ayuda* quedó solo con *Buscar actualizaciones* y *Acerca de*.
+- Icono nuevo en *Exportar a Excel*.
 
 ## Novedades de la versión 1.2.2
 
