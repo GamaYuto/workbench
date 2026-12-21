@@ -221,8 +221,8 @@ public class SqlAssistantTest
     {
       script.append("create table t").append(i).append(" (id integer primary key, valor varchar(10));\n");
     }
-    script.append("create table hcpacien (id integer primary key, documento varchar(20), nombres varchar(80));\n");
-    script.append("create table factura (facfue char(2), facdoc integer, pacid integer);\n");
+    script.append("create table mst01 (id integer primary key, documento varchar(20), nombres varchar(80));\n");
+    script.append("create table factura (fcpre char(2), fcnum integer, pacid integer);\n");
     script.append("commit;\n");
     TestUtil.executeScript(con, script.toString());
 
@@ -230,26 +230,26 @@ public class SqlAssistantTest
     SchemaTarget target = assistant.getCurrentTarget();
     String request = "las facturas de un paciente";
 
-    // comparing words finds "factura", but not "hcpacien"
+    // comparing words finds "factura", but not "mst01"
     AiPrompt local = assistant.buildPrompt(target, request, null, null);
-    assertTrue(local.getUser().contains("FACDOC"));
+    assertTrue(local.getUser().contains("FCNUM"));
     assertFalse(local.getUser().contains("DOCUMENTO"));
 
-    // the AI knows that "hcpacien" are the patients
-    FakeProvider provider = new FakeProvider(p -> p.getSystem().contains("find the tables") ? "HCPACIEN\nFACTURA" : "```sql\nSELECT 1\n```");
+    // the AI knows that "mst01" are the patients
+    FakeProvider provider = new FakeProvider(p -> p.getSystem().contains("find the tables") ? "MST01\nFACTURA" : "```sql\nSELECT 1\n```");
     List<String> names = assistant.listTableNames(target);
     assertEquals(132, names.size());
     assertTrue(assistant.needsTablePicking(names));
     List<String> picked = assistant.pickTables(provider, target, names, request, null);
-    assertEquals(List.of("HCPACIEN", "FACTURA"), picked);
+    assertEquals(List.of("MST01", "FACTURA"), picked);
     String firstStep = provider.received.getUser();
     assertTrue(firstStep.contains("T129"), "the names of all tables are sent");
-    assertTrue(firstStep.contains("HCPACIEN: ID, DOCUMENTO, NOMBRES"), "with the first columns of the tables");
-    assertTrue(firstStep.contains("FACTURA: FACFUE, FACDOC, PACID"));
+    assertTrue(firstStep.contains("MST01: ID, DOCUMENTO, NOMBRES"), "with the first columns of the tables");
+    assertTrue(firstStep.contains("FACTURA: FCPRE, FCNUM, PACID"));
 
     AiPrompt complete = assistant.buildPrompt(target, request, null, picked);
     assertTrue(complete.getUser().contains("DOCUMENTO"));
-    assertTrue(complete.getUser().contains("FACDOC"));
+    assertTrue(complete.getUser().contains("FCNUM"));
   }
 
   @Test
