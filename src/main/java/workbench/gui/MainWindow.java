@@ -104,7 +104,6 @@ import workbench.gui.actions.FileNewWindowAction;
 import workbench.gui.actions.FileReconnectAction;
 import workbench.gui.actions.FileSaveProfiles;
 import workbench.gui.actions.HelpConnectionInfoAction;
-import workbench.gui.actions.HelpContactAction;
 import workbench.gui.actions.ImportProfilesAction;
 import workbench.gui.actions.InsertTabAction;
 import workbench.gui.actions.LoadMacrosAction;
@@ -135,7 +134,6 @@ import workbench.gui.actions.ViewLineNumbers;
 import workbench.gui.actions.ViewLogfileAction;
 import workbench.gui.actions.ViewToolbarAction;
 import workbench.gui.actions.WbAction;
-import workbench.gui.actions.WhatsNewAction;
 import workbench.gui.actions.workspace.AssignWorkspaceAction;
 import workbench.gui.actions.workspace.CloseWorkspaceAction;
 import workbench.gui.actions.workspace.EditWorkspaceVarsAction;
@@ -3323,18 +3321,9 @@ public class MainWindow
 
   public JMenu buildHelpMenu()
   {
+    // This build only keeps the update check (it looks at the releases of this repository) and the about dialog.
     JMenu result = new WbMenu(ResourceMgr.getString(ResourceMgr.MNU_TXT_HELP));
     result.setName(ResourceMgr.MNU_TXT_HELP);
-    new ShowHelpAction().addToMenu(result);
-    new ShowManualAction().addToMenu(result);
-    result.add(showDbmsManual);
-    result.add(connectionInfoAction);
-    result.addSeparator();
-    result.add(new HelpContactAction(this));
-    result.add(WhatsNewAction.getInstance());
-    result.addSeparator();
-
-    result.add(ViewLogfileAction.getInstance());
     result.add(new VersionCheckAction());
     result.add(new AboutAction(this));
 
