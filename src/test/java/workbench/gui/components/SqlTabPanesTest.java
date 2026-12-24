@@ -229,6 +229,56 @@ public class SqlTabPanesTest
     assertEquals(1, count[0]);
   }
 
+
+  @Test
+  public void testSplitAt()
+  {
+    SqlTabPanes tabs = create(5);
+    assertEquals(0, tabs.getRightPaneTabCount());
+
+    assertFalse(tabs.splitAt(0));
+    assertFalse(tabs.splitAt(5));
+    assertFalse(tabs.splitAt(6));
+    assertFalse(tabs.isSplit());
+
+    assertTrue(tabs.splitAt(2));
+    assertTrue(tabs.isSplit());
+    assertEquals(2, tabs.getRightPaneTabCount());
+    // the global order does not change
+    assertEquals(List.of("p0", "p1", "p2", "p3", "p4"), names(tabs));
+    assertFalse(tabs.isInRightPane(2));
+    assertTrue(tabs.isInRightPane(3));
+    assertTrue(tabs.isInRightPane(4));
+    assertEquals(0, tabs.getLocalIndex(3));
+
+    // already split
+    assertFalse(tabs.splitAt(1));
+    assertEquals(2, tabs.getRightPaneTabCount());
+
+    tabs.setSelectedIndex(4);
+    assertEquals(4, tabs.getSelectedIndex());
+    tabs.setSelectedIndex(1);
+    assertEquals(1, tabs.getSelectedIndex());
+
+    tabs.unsplit();
+    assertEquals(0, tabs.getRightPaneTabCount());
+    assertEquals(List.of("p0", "p1", "p2", "p3", "p4"), names(tabs));
+  }
+
+  @Test
+  public void testDividerRatio()
+  {
+    SqlTabPanes tabs = create(3);
+    // not split
+    assertEquals(-1, tabs.getDividerRatio());
+    tabs.setDividerRatio(0.3);
+    assertTrue(tabs.splitAt(1));
+    // not displayed: the ratio is unknown
+    assertEquals(-1, tabs.getDividerRatio());
+    // invalid values must not fail
+    tabs.setDividerRatio(0);
+    tabs.setDividerRatio(1.5);
+  }
   @Test
   public void testRemoveAll()
   {

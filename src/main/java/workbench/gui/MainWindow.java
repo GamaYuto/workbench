@@ -214,6 +214,8 @@ public class MainWindow
   private static final String DB_TREE_PROPS = "dbtree";
   private static final String FILE_TREE_PROPS = "filetree";
   private static final String MAIN_PROPS = "mainwindow";
+  private static final String PROP_RIGHT_TABS = "tabs.right.count";
+  private static final String PROP_TAB_DIVIDER = "tabs.divider";
 
   private static int instanceCount;
   private final int windowId;
@@ -2299,6 +2301,7 @@ public class MainWindow
       }
       // this needs to be done before checking workspace actions
       currentWorkspace = toLoad;
+      restoreTabSplit();
 
       renumberTabs();
       updateWindowTitle();
@@ -2368,6 +2371,37 @@ public class MainWindow
   private void showMacros()
   {
     EventQueue.invokeLater(showMacroPopup::showMacros);
+  }
+
+  /**
+   * Store in the workspace if (and how) the tabs are split into two panes.
+   * <p>
+   * The tabs themselves are stored in the order in which they are displayed (left pane first),
+   * so it's enough to store how many of the last tabs are displayed in the right pane.
+   */
+  private void saveTabSplit()
+  {
+    WbProperties props = getToolProperties(MAIN_PROPS);
+    int rightCount = sqlTab.getRightPaneTabCount();
+    props.setProperty(PROP_RIGHT_TABS, rightCount);
+    double ratio = sqlTab.getDividerRatio();
+    if (rightCount > 0 && ratio > 0 && ratio < 1)
+    {
+      props.setProperty(PROP_TAB_DIVIDER, (int)Math.round(ratio * 1000));
+    }
+  }
+
+  private void restoreTabSplit()
+  {
+    WbProperties props = getToolProperties(MAIN_PROPS);
+    int rightCount = props.getIntProperty(PROP_RIGHT_TABS, 0);
+    if (rightCount < 1) return;
+
+    if (sqlTab.splitAt(rightCount))
+    {
+      int divider = props.getIntProperty(PROP_TAB_DIVIDER, 500);
+      sqlTab.setDividerRatio(divider / 1000.0);
+    }
   }
 
   private void applyWorkspaceVariables()
@@ -3681,6 +3715,7 @@ public class MainWindow
     MacroPanel macros = panelLayout.getComponent(MacroPanel.class);
     getToolProperties(MacroPanel.TOOLKEY).setProperty(MacroPanel.PROP_VISIBLE, macros != null);
     panelLayout.saveSettings(getToolProperties(MAIN_PROPS), "layout");
+    saveTabSplit();
 
     if (treePanel != null)
     {

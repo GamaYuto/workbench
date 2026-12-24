@@ -553,6 +553,79 @@ public class SqlTabPanes
   }
 
   /**
+   * The number of tabs that are shown in the right pane (0 if the view is not split).
+   */
+  public int getRightPaneTabCount()
+  {
+    return right == null ? 0 : right.getTabCount();
+  }
+
+  /**
+   * Split the view and show the last {@code rightCount} tabs in the right pane.
+   * <p>
+   * The order of the tabs does not change, so the global index of all tabs stays the same.
+   * Nothing happens if the view is already split or if the number of tabs is invalid
+   * (at least one tab must remain in the left pane).
+   *
+   * @return true if the view was split
+   */
+  public boolean splitAt(int rightCount)
+  {
+    int total = getTabCount();
+    if (right != null || rightCount < 1 || rightCount >= total) return false;
+
+    List<Component> toMove = new ArrayList<>(rightCount);
+    for (int i = total - rightCount; i < total; i++)
+    {
+      toMove.add(left.getComponentAt(i));
+    }
+
+    internalOperation++;
+    try
+    {
+      splitView();
+      for (Component c : toMove)
+      {
+        left.remove(c);
+        right.add(c, right.getTabCount());
+      }
+    }
+    finally
+    {
+      internalOperation--;
+    }
+    previousIndex = -1;
+    currentIndex = getSelectedIndex();
+    return true;
+  }
+
+  /**
+   * The position of the divider between the two panes as a value between 0 and 1.
+   *
+   * @return -1 if the view is not split (or not displayed yet)
+   */
+  public double getDividerRatio()
+  {
+    if (splitPane == null) return -1;
+    int available = splitPane.getWidth() - splitPane.getDividerSize();
+    if (available <= 0) return -1;
+    return (double)splitPane.getDividerLocation() / available;
+  }
+
+  /**
+   * Set the position of the divider between the two panes.
+   *
+   * @param ratio a value between 0 and 1. Invalid values are ignored.
+   */
+  public void setDividerRatio(double ratio)
+  {
+    if (splitPane == null || ratio <= 0 || ratio >= 1) return;
+    final JSplitPane pane = splitPane;
+    // the size of the split pane is only known after the layout has been done
+    SwingUtilities.invokeLater(() -> pane.setDividerLocation(ratio));
+  }
+
+  /**
    * Show all tabs in a single pane again. The order of the tabs does not change.
    */
   public void unsplit()
