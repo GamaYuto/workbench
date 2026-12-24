@@ -2,7 +2,7 @@
 
 case "$(uname -s)" in
   Darwin)
-    url="https://api.adoptium.net/v3/binary/latest/21/ga/mac/x64/jre/hotspot/normal/eclipse"
+    url="https://api.adoptium.net/v3/binary/latest/25/ga/mac/x64/jre/hotspot/normal/eclipse"
     ;;
   Linux*)
     url="https://www.sql-workbench.eu/jre/jre_linux64.tar.gz"
