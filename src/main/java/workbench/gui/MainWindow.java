@@ -149,10 +149,10 @@ import workbench.gui.components.ConnectionSelector;
 import workbench.gui.components.ExtensionFileFilter;
 import workbench.gui.components.MenuScroller;
 import workbench.gui.components.RunningJobIndicator;
+import workbench.gui.components.SqlTabPanes;
 import workbench.gui.components.TabCloser;
 import workbench.gui.components.TabbedPaneHistory;
 import workbench.gui.components.WbMenu;
-import workbench.gui.components.WbTabbedPane;
 import workbench.gui.components.WbToolbar;
 import workbench.gui.dbobjects.DbExplorerPanel;
 import workbench.gui.dbobjects.DbExplorerWindow;
@@ -251,7 +251,7 @@ public class MainWindow
   private FileExitAction fileExitAction;
   private ShowFileTreeAction showFileTree;
 
-  private final WbTabbedPane sqlTab;
+  private final SqlTabPanes sqlTab;
   private final TabbedPaneHistory tabHistory;
   private WbToolbar currentToolbar;
   private final List<JMenuBar> panelMenus = Collections.synchronizedList(new ArrayList<>(15));
@@ -305,7 +305,7 @@ public class MainWindow
     closedTabHistory = new ClosedTabManager(this);
     windowId = ++instanceCount;
 
-    sqlTab = new WbTabbedPane();
+    sqlTab = new SqlTabPanes();
     tabHistory = new TabbedPaneHistory(sqlTab);
 
     setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -337,7 +337,7 @@ public class MainWindow
     this.deviceId = getDeviceID(graphics);
 
     sqlTab.addChangeListener(this);
-    sqlTab.addMouseListener(this);
+    sqlTab.addTabMouseListener(this);
     sqlTab.hideDisabledButtons(false);
     if (GuiSettings.getShowSqlTabCloseButton())
     {
@@ -1000,9 +1000,9 @@ public class MainWindow
     int count = sqlTab.getTabCount();
     for (int i = 0; i < count; i++)
     {
-      if (isSQLPanel(sqlTab.getComponent(i)))
+      if (isSQLPanel(sqlTab.getComponentAt(i)))
       {
-        panel = (SqlPanel) sqlTab.getComponent(i);
+        panel = (SqlPanel) sqlTab.getComponentAt(i);
         break;
       }
     }
@@ -2559,7 +2559,7 @@ public class MainWindow
     {
       treePanel.dispose();
     }
-    sqlTab.removeAll();
+    sqlTab.removeAllTabs();
     WbAction.dispose(
       this.assignWorkspaceAction, this.closeWorkspaceAction, this.reloadWorkspace, this.loadWorkspaceAction, this.saveAsWorkspaceAction, this.saveWorkspaceAction,
       this.dbExplorerAction, this.disconnectAction, this.reconnectAction, this.disconnectTab, this.createNewConnection, this.loadWkspFromBackupAction,
@@ -3112,14 +3112,15 @@ public class MainWindow
   {
     JMenuBar dbmenu = this.createMenuForPanel(explorer);
 
-    this.sqlTab.add(explorer);
+    final int explorerIndex = this.sqlTab.getAppendIndex();
+    this.sqlTab.addTabAt(explorer, explorerIndex);
 
-    explorer.setTabTitle(this.sqlTab, this.sqlTab.getTabCount() - 1);
-    this.panelMenus.add(dbmenu);
+    applyTabTitle(explorer, explorerIndex);
+    this.panelMenus.add(explorerIndex, dbmenu);
 
     if (GuiSettings.getShowTabsInViewMenu())
     {
-      SelectTabAction action = new SelectTabAction(this.sqlTab, this.sqlTab.getTabCount() - 1);
+      SelectTabAction action = new SelectTabAction(this.sqlTab, explorerIndex);
       action.setMenuText(explorer.getTabTitle());
       this.addToViewMenu(action);
     }
@@ -3890,13 +3891,13 @@ public class MainWindow
 
   public void addTabAtIndex(SqlPanel sql, boolean selectNew, boolean checkConnection, boolean renumber, int index)
   {
-    if (index == -1) index = sqlTab.getTabCount();
+    if (index == -1) index = sqlTab.getAppendIndex();
 
     sql.setConnectionClient(this);
     sql.addDbExecutionListener(this);
     sql.addFilenameChangeListener(this);
-    this.sqlTab.add(sql, index);
-    sql.setTabTitle(sqlTab, index);
+    this.sqlTab.addTabAt(sql, index);
+    applyTabTitle(sql, index);
 
     JMenuBar menuBar = this.createMenuForPanel(sql);
     this.panelMenus.add(index, menuBar);
@@ -4017,7 +4018,7 @@ public class MainWindow
     this.getPanel(realIndex).ifPresent(p ->
     {
       p.setTabName(aName);
-      p.setTabTitle(this.sqlTab, realIndex);
+      applyTabTitle(p, realIndex);
       updateViewMenu(realIndex, p.getTabTitle());
     });
   }
@@ -4091,7 +4092,7 @@ public class MainWindow
     for (int i = 0; i < count; i++)
     {
       final int fi = i;
-      this.getPanel(i).ifPresent(p -> p.setTabTitle(sqlTab, fi));
+      this.getPanel(i).ifPresent(p -> applyTabTitle(p, fi));
     }
     for (int panel = 0; panel < count; panel++)
     {
@@ -4136,6 +4137,8 @@ public class MainWindow
   {
     int index = this.getCurrentPanelIndex();
     if (index <= 0) return;
+    // tabs are only re-ordered inside their own pane
+    if (sqlTab.getPaneAt(index) != sqlTab.getPaneAt(index - 1)) return;
     moveTab(index, index - 1);
   }
 
@@ -4146,9 +4149,84 @@ public class MainWindow
   public void moveTabRight()
   {
     int index = this.getCurrentPanelIndex();
-    int lastIndex = sqlTab.getTabCount();
-    if (index >= lastIndex) return;
+    int lastIndex = sqlTab.getTabCount() - 1;
+    if (index < 0 || index >= lastIndex) return;
+    // tabs are only re-ordered inside their own pane
+    if (sqlTab.getPaneAt(index) != sqlTab.getPaneAt(index + 1)) return;
     moveTab(index, index + 1);
+  }
+
+  /**
+   * Check if the tabs are currently shown in two panes side by side.
+   */
+  public boolean isTabViewSplit()
+  {
+    return sqlTab.isSplit();
+  }
+
+  /**
+   * Check if the tab with the given index can be shown in the other pane.
+   */
+  public boolean canMoveTabToOtherPane(int index)
+  {
+    return sqlTab.canMoveToOtherPane(index);
+  }
+
+  /**
+   * Show the tab in the other pane of the window.
+   * <p>
+   * If the tabs are currently shown in a single pane, the window is split and the tab is shown to the right
+   * of the other tabs. If the right pane is empty afterwards, the window is not split anymore.
+   */
+  public void moveTabToOtherPane(int index)
+  {
+    if (!sqlTab.canMoveToOtherPane(index)) return;
+
+    int newIndex;
+    try
+    {
+      setIgnoreTabChange(true);
+      JMenuBar menu = this.panelMenus.remove(index);
+      newIndex = sqlTab.moveToOtherPane(index);
+      if (newIndex < 0)
+      {
+        this.panelMenus.add(index, menu);
+        return;
+      }
+      this.panelMenus.add(newIndex, menu);
+      renumberTabs();
+    }
+    finally
+    {
+      setIgnoreTabChange(false);
+    }
+    tabSelected(newIndex);
+    this.validate();
+  }
+
+  /**
+   * Show all tabs in a single pane again.
+   */
+  public void unsplitTabView()
+  {
+    if (!sqlTab.isSplit()) return;
+    try
+    {
+      setIgnoreTabChange(true);
+      sqlTab.unsplit();
+    }
+    finally
+    {
+      setIgnoreTabChange(false);
+    }
+    // the order of the tabs does not change when un-splitting, so the menus stay as they are
+    tabSelected(sqlTab.getSelectedIndex());
+    this.validate();
+  }
+
+  private void applyTabTitle(MainPanel panel, int index)
+  {
+    panel.setTabTitle(sqlTab.getPaneAt(index), sqlTab.getLocalIndex(index));
   }
 
   @Override
@@ -4184,11 +4262,13 @@ public class MainWindow
     }
 
     JMenuBar oldMenu = this.panelMenus.get(oldIndex);
-    this.sqlTab.remove(oldIndex);
+    // make sure a tab that is moved inside the pane that is not active is inserted into the same pane
+    this.sqlTab.activatePaneAt(oldIndex);
+    this.sqlTab.removeTabAt(oldIndex);
     this.panelMenus.remove(oldIndex);
     this.panelMenus.add(newIndex, oldMenu);
 
-    this.sqlTab.add((JComponent)panel.get(), newIndex);
+    this.sqlTab.addTabAt((JComponent)panel.get(), newIndex);
     this.sqlTab.setSelectedIndex(newIndex);
 
     renumberTabs();
@@ -4336,10 +4416,10 @@ public class MainWindow
   @Override
   public void mouseClicked(MouseEvent e)
   {
-    if (e.getSource() == this.sqlTab)
+    if (sqlTab.isTabPane(e.getSource()))
     {
       Point p = e.getPoint();
-      int index = sqlTab.indexAtLocation(p.x, p.y);
+      int index = sqlTab.indexAtLocation(e.getSource(), p.x, p.y);
 
       if (e.getButton() == MouseEvent.BUTTON2)
       {
@@ -4352,10 +4432,12 @@ public class MainWindow
       if (e.getButton() == MouseEvent.BUTTON3)
       {
         SqlTabPopup pop = new SqlTabPopup(this, index);
-        pop.show(this.sqlTab, e.getX(), e.getY());
+        pop.show((Component)e.getSource(), e.getX(), e.getY());
       }
       else if (index == -1 && e.getButton() == MouseEvent.BUTTON1 && e.getClickCount() == 2)
       {
+        // the new tab should be added to the pane that was clicked
+        sqlTab.activatePane(e.getSource());
         this.addTab();
       }
     }
